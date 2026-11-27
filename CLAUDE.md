@@ -8,26 +8,8 @@ When the user brings up a new idea that falls outside the current task (e.g. a r
 
 ## Commands
 
-```bash
-composer dev           # Start dev server, queue worker, log viewer, and Vite concurrently
-composer test          # Run full Pest test suite
-composer architecture  # Run only the architecture tests (fast, needs no database)
-composer fix           # Fix code style with Pint
-composer lint          # Check code style (no write)
-composer analyse       # Run PHPStan (level 8)
-composer prepare-commit  # fix + analyse + test (run before committing)
-```
-
-Single test:
-```bash
-vendor/bin/pest tests/Feature/Customers/IndexTest.php
-vendor/bin/pest --filter="test name"
-```
-
-Database:
-```bash
-php artisan migrate --seed
-```
+- `composer prepare-commit` (fix + analyse + test) before committing.
+- `composer architecture` runs only the architecture tests: fast, needs no database.
 
 ## Architecture
 
@@ -50,49 +32,15 @@ Terms: `docs/GLOSSARY.md`. The rules below are pinned by tests; change a rule, i
 
 ### Integration system
 
-All third-party integrations (Jira, Bitbucket, …) are path-based Composer packages under `/integrations/{name}/`. Each package:
-
-1. Has a `ServiceProvider` that registers in `IntegrationTypeRegistry` (type string → Filament UI pages) plus one registry per capability it supplies. Each capability lives in `app/Integrations/{Capability}/` with its interface, registry and service; package classes are named after the capability:
-   - `Tickets/` — `TicketProviderRegistry` → `TicketProvider implements TicketProviderInterface`
-   - `Git/` — `GitProviderRegistry` → `GitProvider implements GitProviderInterface`
-   - `Exports/` — `ExportProviderRegistry` → `ExportProvider implements ExportProviderInterface`
-   - `Suggestions/` — `SuggestionProviderRegistry` → `SuggestionProvider implements SuggestionProviderInterface`
-2. Implements OAuth 2.0 via a `{Name}OAuthService` (tokens stored encrypted in `Integration.config`)
-3. Has a mapping model (e.g. `JiraProjectMapping`) linking provider resources to Timatic customers/budgets
-4. Uses Saloon for API requests
+Third-party integrations are path-based Composer packages under `/integrations/{name}/`; conventions in `integrations/CLAUDE.md`.
 
 **Working in `/integrations/` or building a new integration → MUST activate `/timatic-integration` skill before writing any code.**
 
-#### Integration rules (always enforced)
-
-These apply when reading or writing any code in `/integrations/`:
-
-- **All HTTP calls via Saloon `Request` classes** — no Guzzle, no `Http` facade
-- **Every Saloon request implements `createDtoFromResponse()`** returning typed DTOs, never raw arrays
-- **Connector credentials bound in `ServiceProvider::register()`** via a typed credentials class — `app(Connector::class)` must resolve without manual credential passing
-
-OAuth proxy flow and callback implementation details: see `docs/integration-oauth.md`.
-
 ### JSON:API
 
-- Built on `timacdonald/json-api` (custom fork)
-- Controllers use `Spatie\QueryBuilder` for filtering/sorting/includes
+- Built on a custom fork of `timacdonald/json-api`
 - All API routes live in `routes/web.php` (not `api.php`) with `middleware(['api', 'auth:api,web'])`
 - Requests are wrapped via `EncapsulateRequestBodyWithData` middleware
-- Auth: Bearer token or API key (custom guard in `AppServiceProvider`)
-- OpenAPI docs at `/docs` via Scramble
-
-### Filament admin
-
-- Panel config in `app/Providers/Filament/AdminPanelProvider.php`
-- Shield (`bezhansalleh/filament-shield`) for role/permission management
-- `IntegrationResource` dynamically routes to integration-specific pages via `IntegrationTypeRegistry`
-
-### Testing
-
-- Pest (PHPUnit wrapper), 3 suites: `tests/Feature/`, `tests/Integration/`, `tests/Unit/`
-- Tests use `RefreshDatabase` and a custom `LoginUser` trait
-- PHPStan at level 8 with Larastan; config in `phpstan.neon`
 
 ===
 
