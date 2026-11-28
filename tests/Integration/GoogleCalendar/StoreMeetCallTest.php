@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Customer;
 use App\Models\Event;
+use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -69,6 +71,45 @@ it('stores an attended call with the title of its calendar item', function () {
 
     $mockClient->assertSent(fn (Request $request, Response $response): bool => $response->getPendingRequest()->query()->get('timeMin') === '2026-11-27T08:32:00+00:00'
         && $response->getPendingRequest()->query()->get('timeMax') === '2026-11-27T09:58:00+00:00');
+});
+
+it('books an attended call on the customer the attendees of its calendar item work for', function () {
+    $this->travelTo('2026-11-27 10:00:00');
+    $user = $this->loginUser(permissions: ['events.create']);
+    GoogleCalendarConnection::factory()->create(['user_id' => $user->id]);
+    $customer = Customer::factory()->create();
+    TrackedDomain::factory()->create(['domain' => 'acme.com', 'customer_id' => $customer->id]);
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'kick-off',
+                    'summary' => 'Kick-off',
+                    'start' => ['dateTime' => '2026-11-27T09:00:00Z'],
+                    'end' => ['dateTime' => '2026-11-27T09:30:00Z'],
+                    'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
+                    'attendees' => [
+                        ['email' => 'me@example.org', 'self' => true],
+                        ['email' => 'jan@acme.com'],
+                    ],
+                ],
+            ],
+        ]),
+    ]);
+
+    $this->postJson(route('events.google-meet.store'), [
+        'data' => [
+            'type' => 'events',
+            'attributes' => [
+                'meetingCode' => 'abc-defg-hij',
+                'startedAt' => '2026-11-27T09:02:00Z',
+                'endedAt' => '2026-11-27T09:28:00Z',
+            ],
+        ],
+    ])->assertNoContent();
+
+    expect(Event::sole()->customer_id)->toEqual($customer->id);
 });
 
 it('stores a call that is not in the calendar with the title the extension saw', function () {

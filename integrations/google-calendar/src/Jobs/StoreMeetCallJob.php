@@ -14,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Collection;
 use Timatic\GoogleCalendar\Connector;
+use Timatic\GoogleCalendar\CustomerOfAttendees;
 use Timatic\GoogleCalendar\DataTransferObjects\CalendarEvent;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -47,19 +48,23 @@ class StoreMeetCallJob implements ShouldQueue
         private readonly CarbonImmutable $endedAt,
     ) {}
 
-    public function handle(OAuthService $oauthService, TicketService $ticketService): void
+    public function handle(OAuthService $oauthService, TicketService $ticketService, CustomerOfAttendees $customerOfAttendees): void
     {
         $calendarEvent = $this->findCalendarEvent($oauthService);
 
         if ($calendarEvent === null) {
-            $this->storeEvent($this->title, null);
+            $this->storeEvent($this->title, null, null);
 
             return;
         }
 
         $ticket = $this->findTicket($ticketService, $calendarEvent->title, $calendarEvent->description ?? '');
 
-        $this->storeEvent($calendarEvent->title, $ticket);
+        $this->storeEvent(
+            $calendarEvent->title,
+            $ticket,
+            $ticket->customer_id ?? $customerOfAttendees->find($calendarEvent->attendeeEmailAddresses, $this->userId),
+        );
     }
 
     /**
@@ -68,7 +73,7 @@ class StoreMeetCallJob implements ShouldQueue
      */
     public function failed(): void
     {
-        $this->storeEvent($this->title, null);
+        $this->storeEvent($this->title, null, null);
     }
 
     private function findCalendarEvent(OAuthService $oauthService): ?CalendarEvent
@@ -117,7 +122,7 @@ class StoreMeetCallJob implements ShouldQueue
      * The extension sends a call again when it never saw the answer, so the same call of the same
      * user is stored once.
      */
-    private function storeEvent(?string $title, ?Ticket $ticket): void
+    private function storeEvent(?string $title, ?Ticket $ticket, ?int $customerId): void
     {
         Event::firstOrCreate([
             'source_id' => self::SOURCE_ID,
@@ -130,7 +135,7 @@ class StoreMeetCallJob implements ShouldQueue
             'ticket_id' => $ticket?->id,
             'ticket_number' => $ticket?->number,
             'ticket_type' => $ticket?->type,
-            'customer_id' => $ticket?->customer_id,
+            'customer_id' => $customerId,
             'budget_id' => $ticket?->budget_id,
             'ended_at' => $this->endedAt,
         ]);

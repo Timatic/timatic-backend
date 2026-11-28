@@ -10,6 +10,9 @@ readonly class CalendarEvent
 {
     private const PRIVATE_VISIBILITIES = ['private', 'confidential'];
 
+    /**
+     * @param  list<string>  $attendeeEmailAddresses  Everyone invited but the user, without rooms.
+     */
     public function __construct(
         public string $googleEventId,
         public string $title,
@@ -19,6 +22,7 @@ readonly class CalendarEvent
         public string $visibility = 'default',
         public ?string $recurringEventId = null,
         public ?string $meetingCode = null,
+        public array $attendeeEmailAddresses = [],
     ) {}
 
     /** @param array<string, mixed> $item */
@@ -26,6 +30,9 @@ readonly class CalendarEvent
     {
         $startedAt = CarbonImmutable::parse($item['start']['dateTime'] ?? $item['start']['date'])->utc();
         $endedAt = CarbonImmutable::parse($item['end']['dateTime'] ?? $item['end']['date'])->utc();
+
+        /** @var array<int, array{email?: string, self?: bool, resource?: bool}> $attendees */
+        $attendees = $item['attendees'] ?? [];
 
         return new self(
             googleEventId: $item['id'],
@@ -37,6 +44,10 @@ readonly class CalendarEvent
             recurringEventId: $item['recurringEventId'] ?? null,
             // Google sets the meeting code as the conference id of a Meet call; the link ends in it too.
             meetingCode: $item['conferenceData']['conferenceId'] ?? (isset($item['hangoutLink']) ? basename((string) $item['hangoutLink']) : null),
+            attendeeEmailAddresses: array_values(array_filter(array_map(
+                fn (array $attendee): ?string => ($attendee['self'] ?? false) || ($attendee['resource'] ?? false) ? null : ($attendee['email'] ?? null),
+                $attendees,
+            ))),
         );
     }
 
