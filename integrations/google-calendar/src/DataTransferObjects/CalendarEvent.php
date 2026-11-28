@@ -18,6 +18,7 @@ readonly class CalendarEvent
         public CarbonImmutable $endedAt,
         public string $visibility = 'default',
         public ?string $recurringEventId = null,
+        public ?string $meetingCode = null,
     ) {}
 
     /** @param array<string, mixed> $item */
@@ -34,6 +35,8 @@ readonly class CalendarEvent
             endedAt: $endedAt,
             visibility: $item['visibility'] ?? 'default',
             recurringEventId: $item['recurringEventId'] ?? null,
+            // Google sets the meeting code as the conference id of a Meet call; the link ends in it too.
+            meetingCode: $item['conferenceData']['conferenceId'] ?? (isset($item['hangoutLink']) ? basename((string) $item['hangoutLink']) : null),
         );
     }
 

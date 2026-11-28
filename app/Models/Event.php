@@ -46,6 +46,18 @@ class Event extends Model
 
     public const RETENTION_DAYS = 30;
 
+    /**
+     * An event covers a stretch of work, not a shift. Anything longer is a client that lost track
+     * of when its timer started.
+     */
+    public const MAX_DURATION_HOURS = 24;
+
+    /**
+     * Events are recorded on the machine that produced them, so their clock may run slightly ahead
+     * of ours. Anything beyond this is not skew but a fabricated timestamp.
+     */
+    public const CLOCK_SKEW_TOLERANCE_MINUTES = 5;
+
     private const ESTIMATED_DURATION_MINUTES = 15;
 
     protected $fillable = [

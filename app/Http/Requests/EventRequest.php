@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Concerns\OptionalPatchParameters;
 use App\Http\Concerns\ValidatedAttributes;
 use App\Models\Budget;
+use App\Models\Event;
 use App\Models\Source;
 use App\Models\User;
 use Closure;
@@ -15,18 +16,6 @@ class EventRequest extends FormRequest
 {
     use OptionalPatchParameters;
     use ValidatedAttributes;
-
-    /**
-     * An event covers a stretch of work, not a shift. Anything longer is a client that lost track
-     * of when its timer started.
-     */
-    private const MAX_DURATION_HOURS = 24;
-
-    /**
-     * Events are recorded on the machine that produced them, so their clock may run slightly ahead
-     * of ours. Anything beyond this is not skew but a fabricated timestamp.
-     */
-    private const CLOCK_SKEW_TOLERANCE_MINUTES = 5;
 
     /**
      * Determine if the user is authorized to make this request.
@@ -43,7 +32,7 @@ class EventRequest extends FormRequest
      */
     public function rules(): array
     {
-        $latestAcceptableTime = Carbon::now()->addMinutes(self::CLOCK_SKEW_TOLERANCE_MINUTES)->toDateTimeString();
+        $latestAcceptableTime = Carbon::now()->addMinutes(Event::CLOCK_SKEW_TOLERANCE_MINUTES)->toDateTimeString();
 
         return $this->addPatchOptionalValidation([
             'data.type' => ['required', 'in:events'],
@@ -95,8 +84,8 @@ class EventRequest extends FormRequest
                         return;
                     }
 
-                    if ($startedAt->diffInHours($endedAt) > self::MAX_DURATION_HOURS) {
-                        $fail('An event may not span more than '.self::MAX_DURATION_HOURS.' hours.');
+                    if ($startedAt->diffInHours($endedAt) > Event::MAX_DURATION_HOURS) {
+                        $fail('An event may not span more than '.Event::MAX_DURATION_HOURS.' hours.');
                     }
                 },
             ],
