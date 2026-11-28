@@ -11,6 +11,9 @@ use Illuminate\Support\Str;
  * Says which customer a meeting is for, going by who was invited. Someone with an address at a
  * domain that is tracked for a customer counts for that customer. Colleagues say nothing about the
  * customer, so the own organisation never counts.
+ *
+ * Only shared mappings count. A mapping a user keeps to themselves says where they browse for a
+ * customer, which they never meant as a statement about who mails from there.
  */
 class CustomerOfAttendees
 {
@@ -20,18 +23,16 @@ class CustomerOfAttendees
      *
      * @param  list<string>  $emailAddresses
      */
-    public function find(array $emailAddresses, int $userId): ?int
+    public function find(array $emailAddresses): ?int
     {
         $domains = collect($emailAddresses)->map(fn (string $emailAddress): string => Str::lower(Str::afterLast($emailAddress, '@')));
 
         // A mapping with a path covers part of a website, which says nothing about a mail domain.
         $customerOfDomain = TrackedDomain::query()
-            ->visibleTo($userId)
+            ->shared()
             ->whereNull('path')
             ->whereIn('domain', $domains->unique())
             ->whereRelation('customer', 'is_own_organization', false)
-            // Shared mappings first, so the user's own mapping of a domain is the one that is kept.
-            ->orderByRaw('user_id is not null')
             ->pluck('customer_id', 'domain');
 
         $attendeesPerCustomer = $domains

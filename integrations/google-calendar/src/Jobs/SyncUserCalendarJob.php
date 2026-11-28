@@ -67,7 +67,7 @@ class SyncUserCalendarJob implements ShouldQueue
                 'ticket_number' => $ticket?->number,
                 'ticket_type' => $ticket?->type,
                 'customer_id' => $ticket->customer_id
-                    ?? $customerOfAttendees->find($calendarEvent->attendeeEmailAddresses, (int) $connection->user_id),
+                    ?? $customerOfAttendees->find($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
             ]);

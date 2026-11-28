@@ -63,7 +63,7 @@ class StoreMeetCallJob implements ShouldQueue
         $this->storeEvent(
             $calendarEvent->title,
             $ticket,
-            $ticket->customer_id ?? $customerOfAttendees->find($calendarEvent->attendeeEmailAddresses, $this->userId),
+            $ticket->customer_id ?? $customerOfAttendees->find($calendarEvent->attendeeEmailAddresses),
         );
     }
 
