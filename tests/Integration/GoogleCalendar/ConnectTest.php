@@ -31,7 +31,7 @@ it('asks google for calendar access on its own rather than at login', function (
     parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
 
     expect($location)->toStartWith('https://accounts.google.com/o/oauth2/v2/auth?')
-        ->and($query['scope'])->toBe('https://www.googleapis.com/auth/calendar.readonly')
+        ->and($query['scope'])->toBe('https://www.googleapis.com/auth/calendar.events.readonly')
         ->and($query['access_type'])->toBe('offline')
         ->and($query['redirect_uri'])->toBe('https://api.timatic.test/google-calendar/callback')
         ->and(Cache::get(OAuthService::STATE_CACHE_PREFIX.$query['state']))->toBe($user->id);
