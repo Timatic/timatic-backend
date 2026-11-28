@@ -39,7 +39,7 @@ class OAuthService
             'client_id' => config('google_calendar.client_id'),
             'redirect_uri' => config('google_calendar.redirect'),
             'response_type' => 'code',
-            'scope' => 'https://www.googleapis.com/auth/calendar.readonly',
+            'scope' => 'https://www.googleapis.com/auth/calendar.events.readonly',
             'access_type' => 'offline',
             'prompt' => 'consent',
             'state' => $nonce,
