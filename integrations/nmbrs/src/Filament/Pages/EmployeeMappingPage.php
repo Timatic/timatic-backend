@@ -6,8 +6,6 @@ use App\Filament\Resources\Integrations\IntegrationResource;
 use App\Models\Integration;
 use App\Models\User;
 use Filament\Actions\Action;
-use Filament\Navigation\NavigationItem;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\IconColumn;
@@ -51,26 +49,9 @@ class EmployeeMappingPage extends Page implements HasTable
         }
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make('Instellingen')
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make('Medewerkers')
-                ->url(EmployeeMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === EmployeeMappingPage::getUrl(['record' => $record])),
-            NavigationItem::make('Overwerk synchronisatie')
-                ->url(OvertimeSyncPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === OvertimeSyncPage::getUrl(['record' => $record])),
-        ];
+        return __('nmbrs::nmbrs.employee_mapping.nav_label');
     }
 
     public function table(Table $table): Table

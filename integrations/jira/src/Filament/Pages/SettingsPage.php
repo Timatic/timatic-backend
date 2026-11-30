@@ -10,9 +10,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Callout;
@@ -61,29 +59,9 @@ class SettingsPage extends Page
         }
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make(__('jira::jira.settings.nav_label'))
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('jira::jira.project_mapping.nav_label'))
-                ->url(ProjectMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === ProjectMappingPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('jira::jira.epic_mapping.nav_label'))
-                ->url(EpicMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === EpicMappingPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('jira::jira.user_mapping.nav_label'))
-                ->url(UserMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === UserMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('jira::jira.settings.nav_label');
     }
 
     public function form(Schema $form): Schema

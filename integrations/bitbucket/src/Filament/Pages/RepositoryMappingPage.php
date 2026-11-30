@@ -10,9 +10,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
-use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -53,23 +51,9 @@ class RepositoryMappingPage extends Page implements HasTable
         }
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make(__('bitbucket::bitbucket.settings.nav_label'))
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('bitbucket::bitbucket.repository_mapping.nav_label'))
-                ->url(RepositoryMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === RepositoryMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('bitbucket::bitbucket.repository_mapping.nav_label');
     }
 
     public function table(Table $table): Table

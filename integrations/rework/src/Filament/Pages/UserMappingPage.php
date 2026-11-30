@@ -6,8 +6,6 @@ use App\Filament\Resources\Integrations\IntegrationResource;
 use App\Models\Integration;
 use App\Models\User;
 use Filament\Actions\Action;
-use Filament\Navigation\NavigationItem;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\IconColumn;
@@ -50,23 +48,9 @@ class UserMappingPage extends Page implements HasTable
         }
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make('Instellingen')
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make('Gebruikers')
-                ->url(UserMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === UserMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('rework::rework.user_mapping.nav_label');
     }
 
     public function table(Table $table): Table

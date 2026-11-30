@@ -9,9 +9,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -36,23 +34,9 @@ class SettingsPage extends Page
         return $this->getIntegration()->display_title;
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make('Instellingen')
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make('Gebruikers')
-                ->url(UserMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === UserMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('rework::rework.settings.nav_label');
     }
 
     public function mount(int|string $record): void
