@@ -27,10 +27,6 @@ class AttendeeCustomerService
             ->countBy()
             ->sortDesc();
 
-        if ($attendeesPerCustomer->count() > 1 && $attendeesPerCustomer->first() === $attendeesPerCustomer->skip(1)->first()) {
-            return null;
-        }
-
         $customerId = $attendeesPerCustomer->keys()->first();
 
         return $customerId === null ? null : (int) $customerId;

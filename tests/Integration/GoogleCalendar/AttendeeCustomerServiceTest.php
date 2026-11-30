@@ -28,13 +28,14 @@ it('picks the customer most attendees belong to', function () {
     expect($customerId)->toBe($globex->id);
 });
 
-it('finds no customer when two customers have as many attendees', function () {
-    TrackedDomain::factory()->create(['domain' => 'acme.com']);
+it('picks the customer of the first attendee when two customers have as many attendees', function () {
+    $acme = Customer::factory()->create();
+    TrackedDomain::factory()->create(['domain' => 'acme.com', 'customer_id' => $acme->id]);
     TrackedDomain::factory()->create(['domain' => 'globex.com']);
 
     $customerId = new AttendeeCustomerService()->findCustomerId(['jan@acme.com', 'eva@globex.com']);
 
-    expect($customerId)->toBeNull();
+    expect($customerId)->toBe($acme->id);
 });
 
 it('does not count colleagues of the own organisation', function () {
