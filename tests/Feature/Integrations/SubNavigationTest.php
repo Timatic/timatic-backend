@@ -24,9 +24,14 @@ it('shows the pages of an integration as a menu with the current page active', f
     $document = new DOMDocument;
     @$document->loadHTML('<?xml encoding="UTF-8">'.$response->assertOk()->getContent());
     $links = collect(new DOMXPath($document)->query('//ul[@class="fi-page-sub-navigation-sidebar"]//a'));
+    $renderedMenu = $links->mapWithKeys(fn (DOMElement $link): array => [basename($link->getAttribute('href')) => trim($link->textContent)]);
+    $activeLabels = $links
+        ->filter(fn (DOMElement $link): bool => $link->getAttribute('aria-current') === 'page')
+        ->map(fn (DOMElement $link): string => trim($link->textContent))
+        ->values();
 
-    expect($links->mapWithKeys(fn (DOMElement $link): array => [basename($link->getAttribute('href')) => trim($link->textContent)])->all())->toBe($menu)
-        ->and($links->filter(fn (DOMElement $link): bool => $link->getAttribute('aria-current') === 'page')->map(fn (DOMElement $link): string => trim($link->textContent))->values()->all())->toBe([$activeLabel]);
+    expect($renderedMenu->all())->toBe($menu)
+        ->and($activeLabels->all())->toBe([$activeLabel]);
 })->with([
     'bitbucket' => ['bitbucket', BitbucketSettingsPage::class, [
         'bitbucket-settings' => 'Instellingen',
