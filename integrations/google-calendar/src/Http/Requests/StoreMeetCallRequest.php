@@ -16,9 +16,7 @@ class StoreMeetCallRequest extends FormRequest
         return true;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function rules(): array
     {
         $latestAcceptableTime = Carbon::now()->addMinutes(Event::CLOCK_SKEW_TOLERANCE_MINUTES)->toDateTimeString();
@@ -26,7 +24,7 @@ class StoreMeetCallRequest extends FormRequest
         return [
             'data.type' => ['required', 'in:events'],
             'data.attributes.meetingCode' => ['required', 'string', 'regex:/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/'],
-            // No length limit: the extension gives up on a call that keeps being refused, so a long title is cut, not refused.
+            // No max: the extension drops a call that keeps being refused, so the job cuts a long title.
             'data.attributes.title' => ['nullable', 'string'],
             'data.attributes.startedAt' => ['bail', 'required', 'date'],
             'data.attributes.endedAt' => [

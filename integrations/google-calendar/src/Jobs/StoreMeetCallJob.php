@@ -20,11 +20,6 @@ use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
 
-/**
- * Turns a Meet call a user attended into an event. The extension only reports the meeting code and
- * the time in the call; what the call was about comes from the calendar item with that meeting code,
- * when the user connected their calendar and the item is theirs to share.
- */
 class StoreMeetCallJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
@@ -33,7 +28,6 @@ class StoreMeetCallJob implements ShouldQueue
 
     public const EVENT_TYPE_MEETING_ATTENDED = 'meeting_attended';
 
-    /** People join early and meetings run over, so the calendar item need not overlap the call. */
     private const MARGIN_MINUTES = 30;
 
     public int $tries = 3;
@@ -67,10 +61,6 @@ class StoreMeetCallJob implements ShouldQueue
         );
     }
 
-    /**
-     * The calendar stayed out of reach. Having been in the call is a fact on its own, so it is kept
-     * with the title the extension saw.
-     */
     public function failed(): void
     {
         $this->storeEvent($this->title, null, null);
@@ -98,7 +88,6 @@ class StoreMeetCallJob implements ShouldQueue
         /** @var Collection<int, CalendarEvent> $calendarEvents */
         $calendarEvents = $response->throw()->dto();
 
-        // A private item stays out of Timatic, as it does in the calendar sync.
         return $calendarEvents
             ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $this->meetingCode && ! $calendarEvent->isPrivate())
             ->sortBy(fn (CalendarEvent $calendarEvent): float => abs($calendarEvent->startedAt->diffInSeconds($this->startedAt)))
@@ -118,10 +107,6 @@ class StoreMeetCallJob implements ShouldQueue
         return null;
     }
 
-    /**
-     * The extension sends a call again when it never saw the answer, so the same call of the same
-     * user is stored once.
-     */
     private function storeEvent(?string $title, ?Ticket $ticket, ?int $customerId): void
     {
         Event::firstOrCreate([

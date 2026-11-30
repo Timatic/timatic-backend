@@ -10,9 +10,7 @@ readonly class CalendarEvent
 {
     private const PRIVATE_VISIBILITIES = ['private', 'confidential'];
 
-    /**
-     * @param  list<string>  $attendeeEmailAddresses  Everyone invited but the user, without rooms.
-     */
+    /** @param list<string> $attendeeEmailAddresses */
     public function __construct(
         public string $googleEventId,
         public string $title,

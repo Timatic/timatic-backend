@@ -23,9 +23,6 @@ class ListEventsRequest extends Request
 
     protected Method $method = Method::GET;
 
-    /**
-     * Without a window this lists what the sync needs: everything that ended within the lookback.
-     */
     public function __construct(
         private readonly ?CarbonInterface $endingAfter = null,
         private readonly ?CarbonInterface $startingBefore = null,
