@@ -85,6 +85,33 @@ class TrackedDomain extends Model
         return $path === '' ? null : $path;
     }
 
+    /** @param list<string> $emailAddresses */
+    public static function customerIdOfEmailAddresses(array $emailAddresses): ?int
+    {
+        $domains = collect($emailAddresses)->map(fn (string $emailAddress): string => Str::lower(Str::afterLast($emailAddress, '@')));
+
+        $customerOfDomain = self::query()
+            ->shared()
+            ->whereNull('path')
+            ->whereIn('domain', $domains->unique())
+            ->whereRelation('customer', 'is_own_organization', false)
+            ->pluck('customer_id', 'domain');
+
+        $addressesPerCustomer = $domains
+            ->map(fn (string $domain): ?int => $customerOfDomain->get($domain))
+            ->filter()
+            ->countBy()
+            ->sortDesc();
+
+        if ($addressesPerCustomer->count() > 1 && $addressesPerCustomer->first() === $addressesPerCustomer->skip(1)->first()) {
+            return null;
+        }
+
+        $customerId = $addressesPerCustomer->keys()->first();
+
+        return $customerId === null ? null : (int) $customerId;
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */
