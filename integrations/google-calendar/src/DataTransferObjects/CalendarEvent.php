@@ -29,7 +29,6 @@ readonly class CalendarEvent
         $startedAt = CarbonImmutable::parse($item['start']['dateTime'] ?? $item['start']['date'])->utc();
         $endedAt = CarbonImmutable::parse($item['end']['dateTime'] ?? $item['end']['date'])->utc();
 
-        /** @var array<int, array{email?: string, self?: bool, resource?: bool}> $attendees */
         $attendees = $item['attendees'] ?? [];
 
         return new self(

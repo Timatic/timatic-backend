@@ -85,7 +85,6 @@ class StoreMeetCallJob implements ShouldQueue
             startingBefore: $this->endedAt->addMinutes(self::MARGIN_MINUTES),
         ));
 
-        /** @var Collection<int, CalendarEvent> $calendarEvents */
         $calendarEvents = $response->throw()->dto();
 
         return $calendarEvents

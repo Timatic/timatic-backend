@@ -19,7 +19,6 @@ class StoreMeetCallController
         // An api token has no calendar and nobody it stands for.
         abort_unless($user instanceof User, 403);
 
-        /** @var array{meetingCode: string, title?: ?string, startedAt: string, endedAt: string} $attributes */
         $attributes = $request->validated('data.attributes');
 
         StoreMeetCallJob::dispatch(
