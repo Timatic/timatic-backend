@@ -3933,6 +3933,38 @@
                 }
             }
         },
+        "/events/google-meet": {
+            "post": {
+                "operationId": "events.google-meet.store",
+                "tags": [
+                    "StoreMeetCall"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreMeetCallRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/suggestion-integrations": {
             "get": {
                 "operationId": "suggestion-integrations.index",
@@ -7701,6 +7733,58 @@
                 ],
                 "title": "Source"
             },
+            "StoreMeetCallRequest": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "events"
+                                ]
+                            },
+                            "attributes": {
+                                "type": "object",
+                                "properties": {
+                                    "meetingCode": {
+                                        "type": "string",
+                                        "pattern": "^[a-z]{3}-[a-z]{4}-[a-z]{3}$"
+                                    },
+                                    "title": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "No max: the extension drops a call that keeps being refused, so the job cuts a long title."
+                                    },
+                                    "startedAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "endedAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "meetingCode",
+                                    "startedAt",
+                                    "endedAt"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "type"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ],
+                "title": "StoreMeetCallRequest"
+            },
             "SuggestionIntegration": {
                 "type": "object",
                 "properties": {
@@ -8465,6 +8549,25 @@
             }
         },
         "responses": {
+            "AuthorizationException": {
+                "description": "Authorization error",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string",
+                                    "description": "Error overview."
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ]
+                        }
+                    }
+                }
+            },
             "AuthenticationException": {
                 "description": "Unauthenticated",
                 "content": {
@@ -8509,25 +8612,6 @@
                             "required": [
                                 "message",
                                 "errors"
-                            ]
-                        }
-                    }
-                }
-            },
-            "AuthorizationException": {
-                "description": "Authorization error",
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "message": {
-                                    "type": "string",
-                                    "description": "Error overview."
-                                }
-                            },
-                            "required": [
-                                "message"
                             ]
                         }
                     }
