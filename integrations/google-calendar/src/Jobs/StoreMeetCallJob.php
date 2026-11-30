@@ -7,7 +7,6 @@ namespace Timatic\GoogleCalendar\Jobs;
 use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
-use App\Models\TrackedDomain;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -15,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Collection;
 use Timatic\GoogleCalendar\Connector;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 use Timatic\GoogleCalendar\DataTransferObjects\CalendarEvent;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -42,7 +42,7 @@ class StoreMeetCallJob implements ShouldQueue
         private readonly CarbonImmutable $endedAt,
     ) {}
 
-    public function handle(OAuthService $oauthService, TicketService $ticketService): void
+    public function handle(OAuthService $oauthService, TicketService $ticketService, AttendeeCustomerService $attendeeCustomerService): void
     {
         $calendarEvent = $this->findCalendarEvent($oauthService);
 
@@ -57,7 +57,7 @@ class StoreMeetCallJob implements ShouldQueue
         $this->storeEvent(
             $calendarEvent->title,
             $ticket,
-            $ticket->customer_id ?? TrackedDomain::customerIdOfEmailAddresses($calendarEvent->attendeeEmailAddresses),
+            $ticket->customer_id ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
         );
     }
 

@@ -7,13 +7,13 @@ namespace Timatic\GoogleCalendar\Jobs;
 use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
-use App\Models\TrackedDomain;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Timatic\GoogleCalendar\Connector;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
@@ -28,7 +28,7 @@ class SyncUserCalendarJob implements ShouldQueue
 
     public function __construct(private readonly GoogleCalendarConnection $calendarConnection) {}
 
-    public function handle(OAuthService $oauthService, TicketService $ticketService): void
+    public function handle(OAuthService $oauthService, TicketService $ticketService, AttendeeCustomerService $attendeeCustomerService): void
     {
         $connection = $oauthService->refreshIfExpired($this->calendarConnection);
 
@@ -67,7 +67,7 @@ class SyncUserCalendarJob implements ShouldQueue
                 'ticket_number' => $ticket?->number,
                 'ticket_type' => $ticket?->type,
                 'customer_id' => $ticket->customer_id
-                    ?? TrackedDomain::customerIdOfEmailAddresses($calendarEvent->attendeeEmailAddresses),
+                    ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
             ]);

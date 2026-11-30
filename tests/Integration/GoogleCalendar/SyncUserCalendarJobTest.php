@@ -7,6 +7,7 @@ use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -36,7 +37,7 @@ it('creates an event with the google event id as external_id', function () {
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     $event = Event::sole();
 
@@ -61,8 +62,8 @@ it('does not create a duplicate event when an overlapping sync fetches the same 
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::count())->toBe(1);
 });
@@ -85,7 +86,7 @@ it('stores the recurring event id as external_id so all instances share their se
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::sole()->external_id)->toBe('weekly-sync');
 });
@@ -116,8 +117,8 @@ it('creates a separate event for each instance of a recurring event', function (
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::query()->where('external_id', 'check-in')->count())->toBe(2);
 });
@@ -140,7 +141,7 @@ it('creates an event for every attendee of the same calendar event', function ()
     ]);
 
     foreach ($connections as $connection) {
-        new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+        new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
     }
 
     expect(Event::query()->pluck('user_id')->sort()->values()->all())
@@ -165,7 +166,7 @@ it('does not create an event for a calendar event marked as private', function (
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::count())->toBe(0);
 });
@@ -188,7 +189,7 @@ it('does not create an event for a calendar event marked as confidential', funct
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::count())->toBe(0);
 });
@@ -211,7 +212,7 @@ it('does not store the description of a calendar event', function () {
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::sole()->description)->toBeNull();
 });
@@ -223,7 +224,7 @@ it('stops quietly when the user disconnected before an expired token could be re
 
     MockClient::global();
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::count())->toBe(0);
 });
@@ -251,7 +252,7 @@ it('books a calendar item on the customer its attendees work for', function () {
         ]),
     ]);
 
-    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class));
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::sole()->customer_id)->toEqual($customer->id);
 });
