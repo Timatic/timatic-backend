@@ -21,9 +21,9 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->callAfterResolving(IntegrationTypeRegistry::class, function (IntegrationTypeRegistry $types): void {
             $types->register('jira', [
-                'jira.epics' => EpicMappingPage::class,
-                'jira.projects' => ProjectMappingPage::class,
                 'jira.settings' => SettingsPage::class,
+                'jira.projects' => ProjectMappingPage::class,
+                'jira.epics' => EpicMappingPage::class,
                 'jira.users' => UserMappingPage::class,
             ])->requiresConfig(['jira.client_id', 'jira.client_secret'])->landingPage(function (Integration $integration): string {
                 return Connector::hasCredentials($integration->config ?? []) ? ProjectMappingPage::class : SettingsPage::class;

@@ -20,8 +20,8 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->callAfterResolving(IntegrationTypeRegistry::class, function (IntegrationTypeRegistry $types): void {
             $types->register('github', [
-                'github.repositories' => RepositoryMappingPage::class,
                 'github.settings' => SettingsPage::class,
+                'github.repositories' => RepositoryMappingPage::class,
                 'github.people' => PeoplePage::class,
             ])->requiresConfig(['github.client_id', 'github.client_secret', 'github.app_id', 'github.private_key'])->landingPage(function (Integration $integration): string {
                 $installations = app(InstallationService::class)->stored($integration->config ?? []);

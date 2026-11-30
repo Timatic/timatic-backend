@@ -17,9 +17,9 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->callAfterResolving(IntegrationTypeRegistry::class, function (IntegrationTypeRegistry $types): void {
             $types->register('bitbucket', [
-                'bitbucket.repositories' => RepositoryMappingPage::class,
                 'bitbucket.settings' => SettingsPage::class,
-            ])->requiresConfig(['bitbucket.client_id', 'bitbucket.client_secret']);
+                'bitbucket.repositories' => RepositoryMappingPage::class,
+            ])->requiresConfig(['bitbucket.client_id', 'bitbucket.client_secret'])->landingPage(fn (): string => RepositoryMappingPage::class);
         });
     }
 

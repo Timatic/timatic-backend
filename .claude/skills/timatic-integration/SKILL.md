@@ -105,8 +105,14 @@ For OAuth 2.0 implementation details (OAuthService pattern, controllers, routes)
 
 ### 7. Filament pages
 
+**Menu (sub-navigation):**
+- `IntegrationResource::getRecordSubNavigation()` builds the menu from the pages the type registered in its ServiceProvider. A page joins the menu by being registered, nothing else.
+- Every page defines `public static function getNavigationLabel(): string` with a `nav_label` key from the lang file of the package.
+- Never override `getSubNavigation()` or `getSubNavigationPosition()` on a page.
+- The menu follows the registration order, so register Settings first.
+- An integration with one page shows no menu.
+
 **SettingsPage:**
-- Sub-navigation: Settings | {Resource} Mapping
 - `name` field — rename integration.
 - Connected callout (workspace/account info)
 - Not-connected callout
@@ -127,16 +133,19 @@ For OAuth 2.0 implementation details (OAuthService pattern, controllers, routes)
 
 ### 8. ServiceProvider
 ```php
-// register()
+// register(): the order of the pages is the order of the menu
 $types->register('{name}', [
     '{name}.settings'    => {Name}SettingsPage::class,
     '{name}.{resources}' => {Name}{Resource}MappingPage::class,
 ]);
+// The integration opens on the first registered page. To open on another one:
+// ->landingPage(fn (): string => {Name}{Resource}MappingPage::class)
 
 // boot()
 $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
 $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
 $this->mergeConfigFrom(__DIR__.'/../config/{name}.php', '{name}');
+$this->loadTranslationsFrom(__DIR__.'/../resources/lang', '{name}');
 // optional: $ticketProviders->register('{name}', TicketProvider::class);
 ```
 

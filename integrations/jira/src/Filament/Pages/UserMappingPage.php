@@ -8,9 +8,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
-use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -51,29 +49,9 @@ class UserMappingPage extends Page implements HasTable
         $this->record = $this->resolveRecord($record);
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make(__('jira::jira.settings.nav_label'))
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('jira::jira.project_mapping.nav_label'))
-                ->url(ProjectMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === ProjectMappingPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('jira::jira.epic_mapping.nav_label'))
-                ->url(EpicMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === EpicMappingPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('jira::jira.user_mapping.nav_label'))
-                ->url(UserMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === UserMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('jira::jira.user_mapping.nav_label');
     }
 
     public function table(Table $table): Table
