@@ -18,3 +18,12 @@ it('returns the default hourly rate', function () {
         ->assertSuccessful()
         ->assertJsonPath('data.attributes.defaultHourlyRate', 85);
 });
+
+it('returns whether the description is optional on an entry with a ticket', function () {
+    $this->loginUser();
+    config(['timatic.description_is_optional_with_ticket' => true]);
+
+    $this->getJson('settings')
+        ->assertSuccessful()
+        ->assertJsonPath('data.attributes.descriptionIsOptionalWithTicket', true);
+});

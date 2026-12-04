@@ -16,6 +16,7 @@ class Settings extends JsonApiResource
     {
         return [
             'defaultHourlyRate' => $this->defaultHourlyRate,
+            'descriptionIsOptionalWithTicket' => $this->descriptionIsOptionalWithTicket,
         ];
     }
 
