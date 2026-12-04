@@ -85,3 +85,32 @@ it('finds no tickets when jira no longer accepts the api token', function () {
     expect($tickets)->toBeEmpty()
         ->and($ticket)->toBeNull();
 });
+
+it('searches only the projects mapped to the chosen customer', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    $customer = Customer::factory()->create();
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'ACME', 'project_name' => 'Acme', 'customer_id' => $customer->id, 'is_archived' => false]);
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'SHOP', 'project_name' => 'Shop', 'customer_id' => $customer->id, 'is_archived' => false]);
+    $mockClient = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+
+    // When
+    TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])->searchTickets($customer, 'process');
+
+    // Then
+    $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'text ~ "process*" AND project in ("ACME", "SHOP")');
+});
+
+it('finds no tickets for a customer without a mapped project', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    $mockClient = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+
+    // When
+    $tickets = TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])
+        ->searchTickets(Customer::factory()->create(), 'process');
+
+    // Then
+    expect($tickets)->toBeEmpty();
+    $mockClient->assertNothingSent();
+});

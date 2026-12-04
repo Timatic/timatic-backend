@@ -49,25 +49,31 @@ final class TicketProvider implements TicketProviderInterface
             ? 'key = "'.$this->escapeJqlString($search).'"'
             : 'text ~ "'.$this->escapeJqlString($search).'*"';
 
-        $projectKey = $this->resolveProjectKey($customer);
-
-        if ($projectKey !== null) {
-            $jql .= ' AND project = "'.$this->escapeJqlString($projectKey).'"';
+        if ($customer === null) {
+            return $this->fetchIssuesByJql($jql);
         }
 
-        return $this->fetchIssuesByJql($jql);
+        $projectFilter = $this->customerProjectFilter($customer);
+
+        return $projectFilter === null ? collect() : $this->fetchIssuesByJql($jql.' AND '.$projectFilter);
     }
 
-    private function resolveProjectKey(?Customer $customer): ?string
+    private function customerProjectFilter(Customer $customer): ?string
     {
-        if ($customer === null || ! isset($this->config['integration_id'])) {
+        if (! isset($this->config['integration_id'])) {
             return null;
         }
 
-        return ProjectMapping::where('integration_id', $this->config['integration_id'])
+        $projectKeys = ProjectMapping::where('integration_id', $this->config['integration_id'])
             ->where('customer_id', $customer->id)
             ->active()
-            ->value('project_key');
+            ->pluck('project_key');
+
+        if ($projectKeys->isEmpty()) {
+            return null;
+        }
+
+        return 'project in ('.$projectKeys->map(fn (string $key) => '"'.$this->escapeJqlString($key).'"')->implode(', ').')';
     }
 
     /** @return Collection<int, Ticket> */
@@ -89,13 +95,13 @@ final class TicketProvider implements TicketProviderInterface
     /** @return Collection<int, Ticket> */
     private function fetchEpicsByCustomer(Customer $customer): Collection
     {
-        $projectKey = $this->resolveProjectKey($customer);
+        $projectFilter = $this->customerProjectFilter($customer);
 
-        if ($projectKey === null) {
+        if ($projectFilter === null) {
             return collect();
         }
 
-        $jql = 'project = "'.$this->escapeJqlString($projectKey).'" AND issuetype = Epic AND statusCategory != Done ORDER BY created DESC';
+        $jql = $projectFilter.' AND issuetype = Epic AND statusCategory != Done ORDER BY created DESC';
 
         return $this->fetchIssuesByJql($jql);
     }
