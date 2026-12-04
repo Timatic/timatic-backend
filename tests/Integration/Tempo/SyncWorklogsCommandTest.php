@@ -439,8 +439,9 @@ it('books a worklog on a mirrored issue on the project of the original, also whe
     Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'mirrored_issues_enabled' => true, 'mirrored_issue_prefixes' => ['ABC'], 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
     $originalBudget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
     $epicBudget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
+    $linkedBudget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
     ProjectMapping::query()->create(['integration_id' => $thesis->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'customer_id' => $originalBudget->customer_id, 'budget_id' => $originalBudget->id]);
-    ProjectMapping::query()->create(['integration_id' => $pionect->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'is_mapped_per_epic' => true]);
+    ProjectMapping::query()->create(['integration_id' => $pionect->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'is_mapped_per_epic' => true, 'customer_id' => $linkedBudget->customer_id, 'budget_id' => $linkedBudget->id]);
     EpicMapping::query()->create(['integration_id' => $pionect->id, 'epic_key' => 'ABC-3', 'epic_name' => 'Acme', 'customer_id' => $epicBudget->customer_id, 'budget_id' => $epicBudget->id]);
     User::factory()->create(['email' => 'ann@example.com']);
     $mirror = ['id' => '5001', 'key' => 'PIO-7', 'fields' => ['summary' => 'ABC-12 Fix login', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000'], 'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-12']]]];

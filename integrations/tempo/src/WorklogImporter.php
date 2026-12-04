@@ -68,8 +68,9 @@ final class WorklogImporter
             foreach ($worklogs as $worklog) {
                 $issue = $issues->get($worklog->issueId);
                 // A mirrored issue carries the key of its original, which the linked Jira may have as well
-                $epicKey = $issue === null || $issue !== $jiraIssues->get($worklog->issueId) ? null : $epicKeys->get($issue->number);
-                $mapping = $issue === null ? null : $this->findBudgetMapping($issue, $epicKey, $jira);
+                $isMirrored = $issue !== null && $issue !== $jiraIssues->get($worklog->issueId);
+                $epicKey = $issue === null || $isMirrored ? null : $epicKeys->get($issue->number);
+                $mapping = $issue === null ? null : $this->findBudgetMapping($issue, $epicKey, $jira, $isMirrored);
                 $user = $users->get($worklog->authorAccountId);
 
                 if ($issue === null || $mapping === null || $user === null) {
@@ -171,10 +172,10 @@ final class WorklogImporter
     }
 
     /**
-     * The mapping of the issue's epic, otherwise the mapping of its project,
-     * preferring the linked Jira instance when the project key exists in several instances.
+     * The mapping of the issue's epic, otherwise the mapping of its project. When the project key exists in several
+     * instances, the linked Jira instance comes first, and for a mirrored issue the instance of the original.
      */
-    private function findBudgetMapping(Ticket $issue, ?string $epicKey, Integration $jira): EpicMapping|ProjectMapping|null
+    private function findBudgetMapping(Ticket $issue, ?string $epicKey, Integration $jira, bool $isMirrored): EpicMapping|ProjectMapping|null
     {
         $epicMapping = $epicKey === null ? null : EpicMapping::query()
             ->where('integration_id', $jira->id)
@@ -187,7 +188,7 @@ final class WorklogImporter
             ->where('project_key', $this->projectKey($issue))
             ->whereNotNull('customer_id')
             ->whereNotNull('budget_id')
-            ->orderByRaw('integration_id = ? desc', [$jira->id])
+            ->orderByRaw('integration_id = ? '.($isMirrored ? 'asc' : 'desc'), [$jira->id])
             ->first();
     }
 
