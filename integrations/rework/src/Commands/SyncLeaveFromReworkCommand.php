@@ -18,9 +18,9 @@ use Timatic\Rework\Requests\GetLeaveRequestsRequest;
 
 class SyncLeaveFromReworkCommand extends Command
 {
-    protected $signature = 'rework:sync-leave';
+    protected $signature = 'rework:sync-leave {--from= : Sync the leave from this date (Y-m-d) up to today}';
 
-    protected $description = 'Sync today\'s approved leave from Rework as entries in Timatic';
+    protected $description = 'Sync the approved leave of today, or from a given date, from Rework as entries in Timatic';
 
     public function handle(Connector $connector): int
     {
@@ -53,12 +53,13 @@ class SyncLeaveFromReworkCommand extends Command
         $this->info("Fetched {$leaveRequests->count()} approved leave request(s).");
 
         $today = CarbonImmutable::today('Europe/Amsterdam');
+        $from = $this->option('from') ? CarbonImmutable::parse($this->option('from'), 'Europe/Amsterdam')->startOfDay() : $today;
         $synced = 0;
 
         foreach ($leaveRequests as $leaveRequest) {
-            $todaySlots = $leaveRequest->slotsForToday();
+            $slotsByDate = $leaveRequest->slotsBetween($from, $today)->groupBy(fn (ReworkLeaveSlot $slot): string => $slot->date->toDateString());
 
-            if ($todaySlots->isEmpty()) {
+            if ($slotsByDate->isEmpty()) {
                 continue;
             }
 
@@ -70,23 +71,25 @@ class SyncLeaveFromReworkCommand extends Command
                 continue;
             }
 
-            $alreadySynced = Entry::where('user_id', $user->id)
-                ->where('budget_id', $leaveBudget->id)
-                ->whereDate('started_at', $today->toDateString())
-                ->exists();
+            foreach ($slotsByDate as $date => $slots) {
+                $alreadySynced = Entry::where('user_id', $user->id)
+                    ->where('budget_id', $leaveBudget->id)
+                    ->whereDate('started_at', $date)
+                    ->exists();
 
-            if ($alreadySynced) {
-                $this->info("Leave for {$leaveRequest->userEmail} already synced today — skipping.");
+                if ($alreadySynced) {
+                    $this->info("Leave for {$leaveRequest->userEmail} on {$date} already synced — skipping.");
 
-                continue;
+                    continue;
+                }
+
+                foreach ($slots as $slot) {
+                    $this->createEntryForSlot($user, $leaveBudget, $slot);
+                    $synced++;
+                }
+
+                $this->info("Synced leave for {$leaveRequest->userEmail} on {$date}.");
             }
-
-            foreach ($todaySlots as $slot) {
-                $this->createEntryForSlot($user, $leaveBudget, $today, $slot);
-                $synced++;
-            }
-
-            $this->info("Synced leave for {$leaveRequest->userEmail}.");
         }
 
         $this->info("Done. Synced {$synced} leave entry/entries.");
@@ -94,10 +97,10 @@ class SyncLeaveFromReworkCommand extends Command
         return self::SUCCESS;
     }
 
-    private function createEntryForSlot(User $user, Budget $leaveBudget, CarbonImmutable $today, ReworkLeaveSlot $slot): void
+    private function createEntryForSlot(User $user, Budget $leaveBudget, ReworkLeaveSlot $slot): void
     {
         $durationInMinutes = $slot->minutesForDay();
-        $startedAt = $today->setHour(9);
+        $startedAt = $slot->date->setHour(9)->utc();
         $endedAt = $startedAt->addMinutes($durationInMinutes);
 
         Entry::create([

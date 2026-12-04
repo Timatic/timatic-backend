@@ -2,6 +2,7 @@
 
 namespace Timatic\Rework\DataTransferObjects;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 readonly class ReworkLeaveRequest
@@ -18,8 +19,8 @@ readonly class ReworkLeaveRequest
     ) {}
 
     /** @return Collection<int, ReworkLeaveSlot> */
-    public function slotsForToday(): Collection
+    public function slotsBetween(CarbonImmutable $from, CarbonImmutable $until): Collection
     {
-        return $this->slots->filter(fn (ReworkLeaveSlot $slot) => $slot->isToday())->values();
+        return $this->slots->filter(fn (ReworkLeaveSlot $slot): bool => $slot->date->between($from->startOfDay(), $until->endOfDay()))->values();
     }
 }
