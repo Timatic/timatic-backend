@@ -24,11 +24,11 @@ use Timatic\Topdesk\Services\FiqlBuilder;
 use Timatic\Topdesk\Services\TopdeskBranchResolver;
 
 /**
- * Supplies both TOPdesk incidents and changes; a number is looked up as an incident first, then as a change.
+ * Supplies both TOPdesk incidents and changes, told apart by the number prefix configured for each.
  */
 final class TicketProvider implements TicketProviderInterface
 {
-    private const DEFAULT_KEY_PATTERN = '[A-Z]+\s?\d+';
+    private const MATCHES_NOTHING = '(?!)';
 
     public function __construct(
         private readonly Connector $connector,
@@ -48,7 +48,7 @@ final class TicketProvider implements TicketProviderInterface
 
     public static function ticketKeyPattern(): string
     {
-        return '(?:'.self::keyPattern('incident_key_pattern').')|(?:'.self::keyPattern('change_key_pattern').')';
+        return '(?:'.self::incidentNumberPattern().')|(?:'.self::changeNumberPattern().')';
     }
 
     /** @return Collection<int, Ticket> */
@@ -69,15 +69,19 @@ final class TicketProvider implements TicketProviderInterface
 
     public function fetchTicketByKey(string $key): ?Ticket
     {
-        $incident = $this->connector->send(new GetIncidentByNumberRequest($key))->dto();
+        if (self::matches($key, self::incidentNumberPattern())) {
+            $incident = $this->connector->send(new GetIncidentByNumberRequest($key))->dto();
 
-        if ($incident !== null) {
-            return $this->mapIncident($incident);
+            return $incident === null ? null : $this->mapIncident($incident);
         }
 
-        $change = $this->connector->send(new GetChangeByNumberRequest($key))->dto();
+        if (self::matches($key, self::changeNumberPattern())) {
+            $change = $this->connector->send(new GetChangeByNumberRequest($key))->dto();
 
-        return $change === null ? null : $this->mapChange($change);
+            return $change === null ? null : $this->mapChange($change);
+        }
+
+        return null;
     }
 
     public function findMappingByTicketKey(string $key): ?TicketMapping
@@ -89,36 +93,62 @@ final class TicketProvider implements TicketProviderInterface
 
     public function fetchTicketDetails(string $key): ?Ticket
     {
-        $incident = $this->connector->send(new GetIncidentByNumberRequest($key))->dto();
+        if (self::matches($key, self::incidentNumberPattern())) {
+            $incident = $this->connector->send(new GetIncidentByNumberRequest($key))->dto();
 
-        if ($incident !== null) {
+            if ($incident === null) {
+                return null;
+            }
+
             /** @var array<int, TopdeskAction> $actions */
             $actions = $this->connector->send(new GetIncidentActionsRequest($key))->dto() ?? [];
 
             return $this->mapIncident($incident, $this->mapActions($actions));
         }
 
-        $change = $this->connector->send(new GetChangeByNumberRequest($key))->dto();
+        if (self::matches($key, self::changeNumberPattern())) {
+            $change = $this->connector->send(new GetChangeByNumberRequest($key))->dto();
 
-        if ($change === null) {
-            return null;
+            if ($change === null) {
+                return null;
+            }
+
+            /** @var array<int, TopdeskAction> $actions */
+            $actions = $this->connector->send(new GetChangeProgressTrailRequest($key))->dto() ?? [];
+
+            return $this->mapChange($change, $this->mapActions($actions));
         }
 
-        /** @var array<int, TopdeskAction> $actions */
-        $actions = $this->connector->send(new GetChangeProgressTrailRequest($key))->dto() ?? [];
-
-        return $this->mapChange($change, $this->mapActions($actions));
+        return null;
     }
 
-    private static function keyPattern(string $configKey): string
+    private static function incidentNumberPattern(): string
     {
-        return Integration::where('type', 'topdesk')->first()?->config[$configKey] ?? self::DEFAULT_KEY_PATTERN;
+        return self::numberPattern('incident_prefix');
+    }
+
+    private static function changeNumberPattern(): string
+    {
+        return self::numberPattern('change_prefix');
+    }
+
+    // Without a configured prefix TOPdesk claims no number, so it is never asked about unrelated text
+    private static function numberPattern(string $prefixConfigKey): string
+    {
+        $prefix = Integration::where('type', 'topdesk')->first()?->config[$prefixConfigKey] ?? null;
+
+        return filled($prefix) ? preg_quote($prefix, '/').'\s?\d+(?:\s\d+)*' : self::MATCHES_NOTHING;
+    }
+
+    private static function matches(string $key, string $pattern): bool
+    {
+        return preg_match('/^(?:'.$pattern.')$/i', $key) === 1;
     }
 
     /** @return Collection<int, Ticket> */
     private function searchIncidents(?string $branchId, ?string $search): Collection
     {
-        $fiql = FiqlBuilder::build($branchId, $search, 'callerBranch.id', self::keyPattern('incident_key_pattern'));
+        $fiql = FiqlBuilder::build($branchId, $search, 'callerBranch.id', self::incidentNumberPattern());
 
         if ($fiql === null) {
             return collect();
@@ -133,7 +163,7 @@ final class TicketProvider implements TicketProviderInterface
     /** @return Collection<int, Ticket> */
     private function searchChanges(?string $branchId, ?string $search): Collection
     {
-        $fiql = FiqlBuilder::build($branchId, $search, 'branch.id', self::keyPattern('change_key_pattern'));
+        $fiql = FiqlBuilder::build($branchId, $search, 'branch.id', self::changeNumberPattern());
 
         if ($fiql === null) {
             return collect();

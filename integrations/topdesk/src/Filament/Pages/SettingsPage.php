@@ -43,8 +43,8 @@ class SettingsPage extends Page
             'base_url' => $config['base_url'] ?? null,
             'username' => $config['username'] ?? null,
             'branch_match_field' => $config['branch_match_field'] ?? 'clientReferenceNumber',
-            'incident_key_pattern' => $config['incident_key_pattern'] ?? '[A-Z]+\s?\d+',
-            'change_key_pattern' => $config['change_key_pattern'] ?? '[A-Z]+\s?\d+',
+            'incident_prefix' => $config['incident_prefix'] ?? 'I',
+            'change_prefix' => $config['change_prefix'] ?? 'C',
         ]);
     }
 
@@ -87,16 +87,14 @@ class SettingsPage extends Page
                         ->helperText(__('topdesk::topdesk.settings.field_branch_match_field_helper'))
                         ->required(),
 
-                    TextInput::make('incident_key_pattern')
-                        ->label(__('topdesk::topdesk.settings.field_incident_key_pattern'))
-                        ->default('[A-Z]+\s?\d+')
-                        ->helperText(__('topdesk::topdesk.settings.field_incident_key_pattern_helper'))
+                    TextInput::make('incident_prefix')
+                        ->label(__('topdesk::topdesk.settings.field_incident_prefix'))
+                        ->helperText(__('topdesk::topdesk.settings.field_incident_prefix_helper'))
                         ->required(),
 
-                    TextInput::make('change_key_pattern')
-                        ->label(__('topdesk::topdesk.settings.field_change_key_pattern'))
-                        ->default('[A-Z]+\s?\d+')
-                        ->helperText(__('topdesk::topdesk.settings.field_change_key_pattern_helper'))
+                    TextInput::make('change_prefix')
+                        ->label(__('topdesk::topdesk.settings.field_change_prefix'))
+                        ->helperText(__('topdesk::topdesk.settings.field_change_prefix_helper'))
                         ->required(),
                 ]),
         ])->statePath('data');
@@ -121,8 +119,8 @@ class SettingsPage extends Page
                             'username' => $data['username'],
                             'api_token' => filled($data['api_token'] ?? null) ? $data['api_token'] : ($config['api_token'] ?? null),
                             'branch_match_field' => $data['branch_match_field'],
-                            'incident_key_pattern' => $data['incident_key_pattern'],
-                            'change_key_pattern' => $data['change_key_pattern'],
+                            'incident_prefix' => $data['incident_prefix'],
+                            'change_prefix' => $data['change_prefix'],
                         ]),
                     ]);
 

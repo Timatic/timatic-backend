@@ -10,7 +10,6 @@ use Timatic\Topdesk\Requests\GetBranchesRequest;
 use Timatic\Topdesk\Requests\GetChangeByNumberRequest;
 use Timatic\Topdesk\Requests\GetChangeProgressTrailRequest;
 use Timatic\Topdesk\Requests\GetChangesRequest;
-use Timatic\Topdesk\Requests\GetIncidentByNumberRequest;
 use Timatic\Topdesk\Requests\GetIncidentsRequest;
 use Timatic\Topdesk\TicketProvider;
 
@@ -22,7 +21,7 @@ it('searches both incidents and changes of a topdesk integration', function () {
     Integration::create([
         'title' => 'TOPdesk',
         'type' => 'topdesk',
-        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't'],
+        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't', 'incident_prefix' => 'I', 'change_prefix' => 'C'],
     ]);
     $customer = Customer::factory()->create(['external_id' => 'CUST-1']);
 
@@ -62,12 +61,11 @@ it('fetches change details with progress trail actions and resolves the customer
     Integration::create([
         'title' => 'TOPdesk',
         'type' => 'topdesk',
-        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't'],
+        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't', 'incident_prefix' => 'I', 'change_prefix' => 'C'],
     ]);
     $customer = Customer::factory()->create(['external_id' => 'CUST-1']);
 
     MockClient::global([
-        GetIncidentByNumberRequest::class => MockResponse::make(['message' => 'Not found'], 404),
         GetChangeByNumberRequest::class => MockResponse::make([
             'id' => 'chg-1',
             'number' => 'C 2601 001',
@@ -106,12 +104,11 @@ it('maps a change number to the customer of its branch', function () {
     Integration::create([
         'title' => 'TOPdesk',
         'type' => 'topdesk',
-        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't'],
+        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't', 'incident_prefix' => 'I', 'change_prefix' => 'C'],
     ]);
     $customer = Customer::factory()->create(['external_id' => 'CUST-1']);
 
     MockClient::global([
-        GetIncidentByNumberRequest::class => MockResponse::make(['message' => 'Not found'], 404),
         GetChangeByNumberRequest::class => MockResponse::make([
             'id' => 'chg-1',
             'number' => 'C 2601 001',
@@ -128,4 +125,18 @@ it('maps a change number to the customer of its branch', function () {
 
     expect($mapping?->customer_id)->toBe($customer->id)
         ->and($mapping?->budget_id)->toBeNull();
+});
+
+it('does not look up a number without a configured prefix', function () {
+    Integration::create([
+        'title' => 'TOPdesk',
+        'type' => 'topdesk',
+        'config' => ['base_url' => 'https://acme.topdesk.net', 'username' => 'u', 'api_token' => 't', 'incident_prefix' => 'I', 'change_prefix' => 'C'],
+    ]);
+    $mockClient = MockClient::global([]);
+
+    $mapping = TicketProvider::fromConfig([])->findMappingByTicketKey('Sprint 14');
+
+    expect($mapping)->toBeNull();
+    $mockClient->assertNothingSent();
 });
