@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\DataTransferObjects\TicketAction;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
@@ -21,6 +22,9 @@ class TimelineItem extends JsonApiResource
             'text' => $this->text,
             'personDisplayName' => $this->personDisplayName,
             'personEmail' => $this->personEmail,
+            'isOwn' => $this->personEmail !== null
+                && $request->user() instanceof User
+                && strcasecmp($this->personEmail, $request->user()->email) === 0,
         ];
     }
 

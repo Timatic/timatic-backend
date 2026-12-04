@@ -6,7 +6,9 @@ namespace App\Integrations\Git;
 
 use App\DataTransferObjects\GitRemote;
 use App\DataTransferObjects\GitRepositoryMapping;
+use App\DataTransferObjects\TicketAction;
 use App\Models\Integration;
+use Illuminate\Support\Collection;
 
 class GitRepositoryService
 {
@@ -30,5 +32,17 @@ class GitRepositoryService
         }
 
         return null;
+    }
+
+    /** @return Collection<int, TicketAction> */
+    public function findTicketActions(string $ticketId): Collection
+    {
+        // Events belong to a source, not to an integration, so ask one provider per type.
+        return Integration::whereIn('type', array_keys($this->registry->all()))->get()
+            ->unique('type')
+            ->flatMap(fn (Integration $integration) => $this->registry
+                ->makeProvider($integration->type, [...($integration->config ?? []), 'integration_id' => $integration->id])
+                ->findTicketActions($ticketId))
+            ->values();
     }
 }
