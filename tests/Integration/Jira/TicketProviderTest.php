@@ -114,3 +114,30 @@ it('finds no tickets for a customer without a mapped project', function () {
     expect($tickets)->toBeEmpty();
     $mockClient->assertNothingSent();
 });
+
+it('searches a ticket number with a long project key as an exact key', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'SILO', 'project_name' => 'Silo', 'is_archived' => true]);
+    $mockClient = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+
+    // When
+    TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])->searchTickets(null, 'SILO-9195');
+
+    // Then
+    $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'key = "SILO-9195"');
+});
+
+it('leaves archived projects out of a text search', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'ACME', 'project_name' => 'Acme', 'is_archived' => false]);
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'OLD', 'project_name' => 'Old', 'is_archived' => true]);
+    $mockClient = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+
+    // When
+    TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])->searchTickets(null, 'process');
+
+    // Then
+    $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'text ~ "process*" AND project not in ("OLD")');
+});

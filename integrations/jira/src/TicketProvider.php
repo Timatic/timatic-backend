@@ -45,12 +45,15 @@ final class TicketProvider implements TicketProviderInterface
             return $this->fetchTicketsByUserHistory($user);
         }
 
-        $jql = preg_match('/^[A-Z]{2,3}-\d+$/i', $search)
+        $isTicketKey = preg_match('/^[A-Z][A-Z0-9_]*-\d+$/i', $search) === 1;
+        $jql = $isTicketKey
             ? 'key = "'.$this->escapeJqlString($search).'"'
             : 'text ~ "'.$this->escapeJqlString($search).'*"';
 
         if ($customer === null) {
-            return $this->fetchIssuesByJql($jql);
+            $archivedProjectFilter = $isTicketKey ? null : $this->archivedProjectFilter();
+
+            return $this->fetchIssuesByJql($archivedProjectFilter === null ? $jql : $jql.' AND '.$archivedProjectFilter);
         }
 
         $projectFilter = $this->customerProjectFilter($customer);
@@ -73,7 +76,22 @@ final class TicketProvider implements TicketProviderInterface
             return null;
         }
 
-        return 'project in ('.$projectKeys->map(fn (string $key) => '"'.$this->escapeJqlString($key).'"')->implode(', ').')';
+        return 'project in ('.$this->quoteProjectKeys($projectKeys).')';
+    }
+
+    private function archivedProjectFilter(): ?string
+    {
+        $archivedProjectKeys = ProjectMapping::where('integration_id', $this->config['integration_id'] ?? null)
+            ->where('is_archived', true)
+            ->pluck('project_key');
+
+        return $archivedProjectKeys->isEmpty() ? null : 'project not in ('.$this->quoteProjectKeys($archivedProjectKeys).')';
+    }
+
+    /** @param Collection<int, string> $projectKeys */
+    private function quoteProjectKeys(Collection $projectKeys): string
+    {
+        return $projectKeys->map(fn (string $key) => '"'.$this->escapeJqlString($key).'"')->implode(', ');
     }
 
     /** @return Collection<int, Ticket> */
