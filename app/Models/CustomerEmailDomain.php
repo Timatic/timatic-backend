@@ -32,11 +32,6 @@ class CustomerEmailDomain extends Model
         return rtrim(ltrim(Str::lower(trim($domain)), '@'), '.');
     }
 
-    public static function isValid(string $domain): bool
-    {
-        return str_contains($domain, '.') && filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false;
-    }
-
     /** @return BelongsTo<Customer, $this> */
     public function customer(): BelongsTo
     {
