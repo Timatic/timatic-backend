@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Timatic\Nmbrs\Exceptions\LeaveSyncMisconfiguredException;
 use Timatic\Nmbrs\OAuthService;
 use Timatic\Nmbrs\Requests\GetLeaveRequestsRequest;
 use Timatic\Nmbrs\Requests\GetPersonalInfoRequest;
@@ -206,3 +207,25 @@ it('skips leave for employees not found as Timatic users', function () {
 
     expect(Entry::whereDate('started_at', $today)->count())->toBe(0);
 });
+
+it('succeeds without an NMBRS integration', function () {
+    $this->artisan('nmbrs:sync-leave')->assertSuccessful();
+});
+
+it('throws when no leave budget exists', function () {
+    $integration = Integration::create([
+        'name' => 'NMBRS Test',
+        'type' => 'nmbrs',
+        'config' => [
+            'access_token' => 'test-token',
+            'company_id' => 'company-001',
+            'expires_at' => Carbon::now()->addHour()->timestamp,
+        ],
+    ]);
+
+    $this->mock(OAuthService::class, function ($mock) use ($integration) {
+        $mock->shouldReceive('refreshIfExpired')->once()->andReturn($integration);
+    });
+
+    $this->artisan('nmbrs:sync-leave');
+})->throws(LeaveSyncMisconfiguredException::class);

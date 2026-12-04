@@ -14,6 +14,7 @@ use Saloon\Http\Response;
 use Timatic\Nmbrs\Connector;
 use Timatic\Nmbrs\DataTransferObjects\NmbrsEmployeePersonalInfo;
 use Timatic\Nmbrs\DataTransferObjects\NmbrsLeaveRequest;
+use Timatic\Nmbrs\Exceptions\LeaveSyncMisconfiguredException;
 use Timatic\Nmbrs\OAuthService;
 use Timatic\Nmbrs\Requests\GetLeaveRequestsRequest;
 use Timatic\Nmbrs\Requests\GetPersonalInfoRequest;
@@ -26,7 +27,14 @@ class SyncLeaveFromNmbrsCommand extends Command
 
     public function handle(OAuthService $oauthService): int
     {
-        $integration = Integration::where('type', 'nmbrs')->firstOrFail();
+        $integration = Integration::where('type', 'nmbrs')->first();
+
+        if ($integration === null) {
+            $this->info('No NMBRS integration connected.');
+
+            return self::SUCCESS;
+        }
+
         $integration = $oauthService->refreshIfExpired($integration);
 
         $config = $integration->config ?? [];
@@ -40,18 +48,11 @@ class SyncLeaveFromNmbrsCommand extends Command
         $companyId = $config['company_id'] ?? null;
 
         if (empty($companyId)) {
-            $this->error('No company_id configured. Reconnect the NMBRS integration.');
-
-            return self::FAILURE;
+            throw LeaveSyncMisconfiguredException::missingCompanyId();
         }
 
-        $leaveBudget = Budget::whereHas('budgetType', fn ($q) => $q->where('id', BudgetType::LEAVE))->first();
-
-        if ($leaveBudget === null) {
-            $this->error('No leave budget found in Timatic.');
-
-            return self::FAILURE;
-        }
+        $leaveBudget = Budget::whereHas('budgetType', fn ($q) => $q->where('id', BudgetType::LEAVE))->first()
+            ?? throw LeaveSyncMisconfiguredException::missingLeaveBudget();
 
         $connector = new Connector($config['access_token']);
 

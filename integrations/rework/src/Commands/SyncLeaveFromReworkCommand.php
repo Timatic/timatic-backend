@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
 use Timatic\Rework\Connector;
 use Timatic\Rework\DataTransferObjects\ReworkLeaveRequest;
 use Timatic\Rework\DataTransferObjects\ReworkLeaveSlot;
+use Timatic\Rework\Exceptions\LeaveSyncMisconfiguredException;
 use Timatic\Rework\Requests\GetLeaveRequestsRequest;
 
 class SyncLeaveFromReworkCommand extends Command
@@ -23,7 +24,14 @@ class SyncLeaveFromReworkCommand extends Command
 
     public function handle(Connector $connector): int
     {
-        $integration = Integration::where('type', 'rework')->firstOrFail();
+        $integration = Integration::where('type', 'rework')->first();
+
+        if ($integration === null) {
+            $this->info('No Rework integration connected.');
+
+            return self::SUCCESS;
+        }
+
         $config = $integration->config ?? [];
 
         if (! ($config['sync_leave_enabled'] ?? true)) {
@@ -32,13 +40,8 @@ class SyncLeaveFromReworkCommand extends Command
             return self::SUCCESS;
         }
 
-        $leaveBudget = Budget::whereHas('budgetType', fn ($q) => $q->where('id', BudgetType::LEAVE))->first();
-
-        if ($leaveBudget === null) {
-            $this->error('No leave budget found in Timatic.');
-
-            return self::FAILURE;
-        }
+        $leaveBudget = Budget::whereHas('budgetType', fn ($q) => $q->where('id', BudgetType::LEAVE))->first()
+            ?? throw LeaveSyncMisconfiguredException::missingLeaveBudget();
 
         $this->info('Fetching approved leave requests from Rework...');
 
