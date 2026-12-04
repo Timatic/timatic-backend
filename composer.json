@@ -101,6 +101,11 @@
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
             "wikimedia/composer-merge-plugin": true
+        },
+        "policy": {
+            "cooldown": {
+                "period": "24 hours"
+            }
         }
     },
     "extra": {
