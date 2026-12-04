@@ -2679,6 +2679,53 @@
                 }
             }
         },
+        "/tickets/{keyId}/timeline": {
+            "get": {
+                "operationId": "tickets.timeline",
+                "tags": [
+                    "GetTicketTimeline"
+                ],
+                "parameters": [
+                    {
+                        "name": "keyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Array of `TimelineItem`",
+                        "content": {
+                            "application/vnd.api+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/TimelineItem"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/git-repository-mappings": {
             "get": {
                 "operationId": "git-repository-mappings.index",
@@ -8084,6 +8131,55 @@
                     "type"
                 ],
                 "title": "TicketAction"
+            },
+            "TimelineItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "const": "timelineItems"
+                    },
+                    "attributes": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string"
+                            },
+                            "occurredAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "text": {
+                                "type": "string"
+                            },
+                            "personDisplayName": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "personEmail": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "isOwn": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "type"
+                ],
+                "title": "TimelineItem"
             },
             "TrackedDomain": {
                 "type": "object",
