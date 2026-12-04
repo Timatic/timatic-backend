@@ -14,6 +14,7 @@ class ShowSettingsController extends Controller
 
         return new SettingsResource(new Settings(
             defaultHourlyRate: is_numeric($defaultHourlyRate) ? (float) $defaultHourlyRate : null,
+            descriptionIsOptionalWithTicket: config()->boolean('timatic.description_is_optional_with_ticket'),
         ));
     }
 }
