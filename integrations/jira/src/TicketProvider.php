@@ -56,12 +56,12 @@ final class TicketProvider implements TicketProviderInterface
             return $this->fetchIssuesByJql($archivedProjectFilter === null ? $jql : $jql.' AND '.$archivedProjectFilter);
         }
 
-        $projectFilter = $this->customerProjectFilter($customer);
+        $projectFilter = $this->customerProjectFilter($customer, includeArchived: $isTicketKey);
 
         return $projectFilter === null ? collect() : $this->fetchIssuesByJql($jql.' AND '.$projectFilter);
     }
 
-    private function customerProjectFilter(Customer $customer): ?string
+    private function customerProjectFilter(Customer $customer, bool $includeArchived = false): ?string
     {
         if (! isset($this->config['integration_id'])) {
             return null;
@@ -69,7 +69,7 @@ final class TicketProvider implements TicketProviderInterface
 
         $projectKeys = ProjectMapping::where('integration_id', $this->config['integration_id'])
             ->where('customer_id', $customer->id)
-            ->active()
+            ->unless($includeArchived, fn ($query) => $query->active())
             ->pluck('project_key');
 
         if ($projectKeys->isEmpty()) {

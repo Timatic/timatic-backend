@@ -141,3 +141,18 @@ it('leaves archived projects out of a text search', function () {
     // Then
     $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'text ~ "process*" AND project not in ("OLD")');
 });
+
+it('finds an exact ticket number of the customer in an archived project', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    $customer = Customer::factory()->create();
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'ACME', 'project_name' => 'Acme', 'customer_id' => $customer->id, 'is_archived' => false]);
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'OLD', 'project_name' => 'Old', 'customer_id' => $customer->id, 'is_archived' => true]);
+    $mockClient = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+
+    // When
+    TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])->searchTickets($customer, 'OLD-12');
+
+    // Then
+    $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'key = "OLD-12" AND project in ("ACME", "OLD")');
+});
