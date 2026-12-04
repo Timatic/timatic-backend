@@ -14,6 +14,10 @@ use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Timatic\Rework\ApiKey;
+use Timatic\Rework\CompanyId;
+use Timatic\Rework\Connector;
+use Timatic\Rework\Requests\GetUsersRequest;
 
 /**
  * @property Schema $form
@@ -93,8 +97,15 @@ class SettingsPage extends Page
 
             Action::make('save')
                 ->label('Opslaan')
-                ->action(function (): void {
+                ->action(function (Action $action): void {
                     $data = $this->form->getState();
+
+                    $connector = new Connector(new ApiKey($data['api_key']), new CompanyId($data['company_id']));
+
+                    if ($connector->send(new GetUsersRequest)->failed()) {
+                        Notification::make()->title(__('rework::rework.settings.notification_credentials_rejected'))->danger()->send();
+                        $action->halt();
+                    }
 
                     $config = array_merge($this->getIntegration()->config ?? [], [
                         'api_key' => $data['api_key'],
@@ -107,7 +118,7 @@ class SettingsPage extends Page
                         'config' => $config,
                     ]);
 
-                    Notification::make()->title('Instellingen opgeslagen.')->success()->send();
+                    Notification::make()->title(__('rework::rework.settings.notification_saved'))->success()->send();
                 }),
         ];
     }

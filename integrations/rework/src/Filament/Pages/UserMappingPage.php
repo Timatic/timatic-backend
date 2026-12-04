@@ -6,6 +6,7 @@ use App\Filament\Resources\Integrations\IntegrationResource;
 use App\Models\Integration;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\IconColumn;
@@ -15,6 +16,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Saloon\Exceptions\Request\RequestException;
 use Timatic\Rework\Connector;
 use Timatic\Rework\DataTransferObjects\ReworkUser;
 use Timatic\Rework\Requests\GetUsersRequest;
@@ -94,12 +96,18 @@ class UserMappingPage extends Page implements HasTable
 
     private function loadUsers(): void
     {
-        /** @var array<string, array{id: int, email: string, name: string}> $reworkUsers */
-        $reworkUsers = Cache::remember(
-            $this->reworkUsersCacheKey(),
-            now()->addHour(),
-            fn () => $this->fetchReworkUsers(),
-        );
+        try {
+            /** @var array<string, array{id: int, email: string, name: string}> $reworkUsers */
+            $reworkUsers = Cache::remember(
+                $this->reworkUsersCacheKey(),
+                now()->addHour(),
+                fn () => $this->fetchReworkUsers(),
+            );
+        } catch (RequestException) {
+            Notification::make()->title(__('rework::rework.user_mapping.notification_credentials_rejected'))->danger()->send();
+
+            return;
+        }
 
         /** @var Collection<string, User> $allUsersByEmail */
         $allUsersByEmail = User::all()->keyBy(fn (User $user) => strtolower((string) $user->email));

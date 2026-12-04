@@ -3,7 +3,7 @@
 namespace Timatic\Rework;
 
 use Illuminate\Support\Collection;
-use Saloon\Http\Auth\HeaderAuthenticator;
+use Saloon\Http\Auth\TokenAuthenticator;
 use Saloon\Http\Connector as SaloonConnector;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
@@ -22,9 +22,9 @@ class Connector extends SaloonConnector implements HasPagination
         return 'https://api.rework.nl/v2/'.$this->companyId;
     }
 
-    protected function defaultAuth(): HeaderAuthenticator
+    protected function defaultAuth(): TokenAuthenticator
     {
-        return new HeaderAuthenticator((string) $this->apiKey, 'Authorization');
+        return new TokenAuthenticator((string) $this->apiKey);
     }
 
     protected function defaultHeaders(): array
