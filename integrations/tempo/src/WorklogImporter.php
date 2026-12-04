@@ -53,8 +53,9 @@ final class WorklogImporter
         $jiraIssues = $worklogs->pluck('issueId')->unique()
             ->mapWithKeys(fn (string $issueId): array => [$issueId => $tickets->fetchTicketByKey($issueId)])
             ->filter();
-        $remoteIssueKeys = $this->mirroredIssuePrefixes($tempo) === [] ? collect() : $this->jiraDirectory->remoteIssueKeys($jira, $jiraIssues->pluck('number'));
-        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $remoteIssueKeys->get($ticket->number), $tempo));
+        $mirroredIssuePrefixes = ($tempo->config['mirrored_issues_enabled'] ?? false) ? ($tempo->config['mirrored_issue_prefixes'] ?? []) : [];
+        $remoteIssueKeys = $mirroredIssuePrefixes === [] ? collect() : $this->jiraDirectory->remoteIssueKeys($jira, $jiraIssues->pluck('number'));
+        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $remoteIssueKeys->get($ticket->number), $mirroredIssuePrefixes));
         $epicKeys = $this->findEpicKeys($jira, $jiraIssues, $issues);
         $users = $this->jiraDirectory->timaticUsers($jira, $worklogs->pluck('authorAccountId'));
         $unmappedAccountIds = [];
@@ -237,12 +238,16 @@ final class WorklogImporter
         });
     }
 
-    /** Time on an issue that Backbone Issue Sync mirrors from one of the configured projects counts for the original issue */
-    private function resolveMirroredIssue(Ticket $issue, ?string $remoteIssueKey, Integration $tempo): Ticket
+    /**
+     * Time on an issue that Backbone Issue Sync mirrors from one of the configured projects counts for the original issue
+     *
+     * @param  array<int, string>  $mirroredIssuePrefixes
+     */
+    private function resolveMirroredIssue(Ticket $issue, ?string $remoteIssueKey, array $mirroredIssuePrefixes): Ticket
     {
         $originalKey = strtoupper((string) $remoteIssueKey);
 
-        if (! in_array(strtok($originalKey, '-'), $this->mirroredIssuePrefixes($tempo), true)) {
+        if (! in_array(strtok($originalKey, '-'), $mirroredIssuePrefixes, true)) {
             return $issue;
         }
 
@@ -258,12 +263,6 @@ final class WorklogImporter
             closed_at: $issue->closed_at,
             url: $issue->url,
         );
-    }
-
-    /** @return array<int, string> */
-    private function mirroredIssuePrefixes(Integration $tempo): array
-    {
-        return ($tempo->config['mirrored_issues_enabled'] ?? false) ? ($tempo->config['mirrored_issue_prefixes'] ?? []) : [];
     }
 
     private function isLocked(Entry $entry): bool
