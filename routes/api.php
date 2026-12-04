@@ -25,6 +25,7 @@ use App\Http\Controllers\Entries\MarkEntryAsInvoicedController;
 use App\Http\Controllers\Exports\ExportEmailController;
 use App\Http\Controllers\Exports\ExportFormatController;
 use App\Http\Controllers\Exports\GetBudgetEntriesExportController;
+use App\Http\Controllers\Integrations\GetTicketTimelineController;
 use App\Http\Controllers\Integrations\GitRepositoryMappingController;
 use App\Http\Controllers\Integrations\TicketController;
 use App\Http\Controllers\Overtimes\ApproveOvertimeController;
@@ -119,6 +120,7 @@ Route::middleware([
 
     Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
     Route::get('tickets/{key}', [TicketController::class, 'show'])->name('tickets.show');
+    Route::get('tickets/{key}/timeline', GetTicketTimelineController::class)->name('tickets.timeline');
 
     Route::get('git-repository-mappings', [GitRepositoryMappingController::class, 'index'])->name('git-repository-mappings.index');
 

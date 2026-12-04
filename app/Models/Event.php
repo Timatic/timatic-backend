@@ -36,6 +36,7 @@ use Illuminate\Support\Collection;
  * @property ?EventType $eventType
  * @property ?Source $source
  * @property ?Budget $budget
+ * @property ?User $user
  */
 class Event extends Model
 {
@@ -92,6 +93,14 @@ class Event extends Model
     public function prunable(): Builder
     {
         return $this->newQuery()->where('created_at', '<', now()->subDays(self::RETENTION_DAYS));
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /**

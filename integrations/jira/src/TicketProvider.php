@@ -289,6 +289,7 @@ final class TicketProvider implements TicketProviderInterface
             text: "Status changed from '$entry->fromStatus' to '$entry->toStatus'",
             personDisplayName: $entry->authorDisplayName ?: null,
             personEmail: $entry->authorEmail,
+            kind: 'statusChange',
         ));
 
         return $commentActions->merge($changelogActions)

@@ -12,5 +12,6 @@ readonly class TicketAction
         public string $text,
         public ?string $personDisplayName,
         public ?string $personEmail,
+        public string $kind = 'comment',
     ) {}
 }
