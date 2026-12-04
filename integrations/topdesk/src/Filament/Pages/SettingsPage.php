@@ -5,10 +5,9 @@ namespace Timatic\Topdesk\Filament\Pages;
 use App\Filament\Resources\Integrations\IntegrationResource;
 use App\Models\Integration;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\TextInput;
-use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -33,22 +32,6 @@ class SettingsPage extends Page
         return $this->getIntegration()->display_title;
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
-    {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make(__('topdesk::topdesk.settings.nav_label'))
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-        ];
-    }
-
     public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
@@ -59,7 +42,6 @@ class SettingsPage extends Page
             'title' => $this->getIntegration()->title,
             'base_url' => $config['base_url'] ?? null,
             'username' => $config['username'] ?? null,
-            'api_token' => $config['api_token'] ?? null,
             'branch_match_field' => $config['branch_match_field'] ?? 'clientReferenceNumber',
             'incident_key_pattern' => $config['incident_key_pattern'] ?? '[A-Z]+\s?\d+',
             'change_key_pattern' => $config['change_key_pattern'] ?? '[A-Z]+\s?\d+',
@@ -68,6 +50,8 @@ class SettingsPage extends Page
 
     public function form(Schema $form): Schema
     {
+        $config = $this->getIntegration()->config ?? [];
+
         return $form->schema([
             TextInput::make('title')
                 ->label(__('topdesk::topdesk.settings.field_title'))
@@ -88,9 +72,11 @@ class SettingsPage extends Page
 
                     TextInput::make('api_token')
                         ->label(__('topdesk::topdesk.settings.field_api_token'))
+                        ->helperText(filled($config['api_token'] ?? null) ? (string) __('topdesk::topdesk.settings.field_api_token_helper_stored') : null)
                         ->password()
                         ->revealable()
-                        ->required(),
+                        ->autocomplete('off')
+                        ->required(blank($config['api_token'] ?? null)),
                 ]),
 
             Section::make(__('topdesk::topdesk.settings.section_advanced'))
@@ -119,24 +105,18 @@ class SettingsPage extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('delete')
-                ->label(__('topdesk::topdesk.settings.action_delete'))
-                ->color('danger')
-                ->requiresConfirmation()
-                ->action(function (): void {
-                    $this->getIntegration()->delete();
-                    $this->redirect(IntegrationResource::getUrl('index'));
-                }),
+            DeleteAction::make()->successRedirectUrl(IntegrationResource::getUrl('index')),
 
             Action::make('save')
                 ->label(__('topdesk::topdesk.settings.action_save'))
                 ->action(function (): void {
                     $data = $this->form->getState();
+                    $config = $this->getIntegration()->config ?? [];
 
-                    $config = array_merge($this->getIntegration()->config ?? [], [
+                    $config = array_merge($config, [
                         'base_url' => $data['base_url'],
                         'username' => $data['username'],
-                        'api_token' => $data['api_token'],
+                        'api_token' => filled($data['api_token'] ?? null) ? $data['api_token'] : ($config['api_token'] ?? null),
                         'branch_match_field' => $data['branch_match_field'],
                         'incident_key_pattern' => $data['incident_key_pattern'],
                         'change_key_pattern' => $data['change_key_pattern'],
