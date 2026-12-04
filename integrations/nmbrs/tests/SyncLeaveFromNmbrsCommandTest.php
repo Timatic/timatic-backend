@@ -81,12 +81,8 @@ it('creates a leave entry for employees on leave today', function () {
 
     $this->artisan('nmbrs:sync-leave')->assertSuccessful();
 
-    expect(
-        Entry::where('user_id', $user->id)
-            ->where('budget_id', $leaveBudget->id)
-            ->whereDate('started_at', $today)
-            ->exists()
-    )->toBeTrue();
+    expect(Entry::where('user_id', $user->id)->where('budget_id', $leaveBudget->id)->sole()->started_at->setTimezone('Europe/Amsterdam')->format('Y-m-d H:i'))
+        ->toBe($today.' 09:00');
 });
 
 it('does not create duplicate leave entries for the same day', function () {

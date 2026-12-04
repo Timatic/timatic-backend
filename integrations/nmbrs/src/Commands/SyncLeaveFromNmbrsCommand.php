@@ -96,7 +96,7 @@ class SyncLeaveFromNmbrsCommand extends Command
             }
 
             $durationInMinutes = $leaveRequest->minutesPerDay();
-            $startedAt = $today->setHour(9);
+            $startedAt = $today->setHour(9)->utc();
             $endedAt = $startedAt->addMinutes($durationInMinutes);
 
             Entry::create([
