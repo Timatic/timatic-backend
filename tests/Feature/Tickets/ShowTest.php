@@ -42,6 +42,7 @@ it('returns ticket details with actions', function () {
 
     expect($response->json('data.id'))->toBe('EB-389')
         ->and($response->json('data.type'))->toBe('tickets')
+        ->and($response->json('data.attributes.number'))->toBe('EB-389')
         ->and($response->json('data.attributes.title'))->toBe('Login page broken')
         ->and($response->json('data.attributes.createdAt'))->toBe('2024-01-15T10:30:00.000000Z')
         ->and($response->json('data.attributes.customerId'))->toBe('12')
