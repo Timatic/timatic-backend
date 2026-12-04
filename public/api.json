@@ -7941,7 +7941,7 @@
                     "attributes": {
                         "type": "object",
                         "properties": {
-                            "key": {
+                            "number": {
                                 "type": "string"
                             },
                             "title": {
