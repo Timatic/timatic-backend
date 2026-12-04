@@ -12,6 +12,7 @@ use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
+use Timatic\GoogleCalendar\Requests\RefreshTokenRequest;
 use Timatic\GoogleCalendar\ServiceProvider;
 
 uses(RefreshDatabase::class);
@@ -227,6 +228,54 @@ it('stops quietly when the user disconnected before an expired token could be re
     new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
     expect(Event::count())->toBe(0);
+});
+
+it('drops the connection when google refuses a refresh token issued to another client', function () {
+    $connection = GoogleCalendarConnection::factory()->create(['expires_at' => now()->subMinute()]);
+
+    MockClient::global([
+        RefreshTokenRequest::class => MockResponse::make(['error' => 'unauthorized_client'], 401),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(GoogleCalendarConnection::count())->toBe(0);
+});
+
+it('drops the connection when google refuses the access token', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['error' => ['code' => 401, 'status' => 'UNAUTHENTICATED']], 401),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(GoogleCalendarConnection::count())->toBe(0);
+});
+
+it('drops the connection when its grant does not cover reading events', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['error' => ['code' => 403, 'errors' => [['reason' => 'insufficientPermissions']]]], 403),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(GoogleCalendarConnection::count())->toBe(0);
+});
+
+it('keeps the connection when google rate limits the events request', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['error' => ['code' => 403, 'errors' => [['reason' => 'rateLimitExceeded']]]], 403),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(GoogleCalendarConnection::count())->toBe(1);
 });
 
 it('books a calendar item on the customer its attendees work for', function () {

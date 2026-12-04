@@ -123,7 +123,8 @@ class OAuthService
             new RefreshTokenRequest((string) $connection->refresh_token)
         );
 
-        if ($response->status() === 400) {
+        // 401 unauthorized_client: the refresh token belongs to another OAuth client, e.g. after replacing ours.
+        if ($response->status() === 400 || $response->json('error') === 'unauthorized_client') {
             $connection->delete();
 
             return null;

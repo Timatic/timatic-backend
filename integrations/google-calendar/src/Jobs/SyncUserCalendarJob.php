@@ -38,6 +38,13 @@ class SyncUserCalendarJob implements ShouldQueue
 
         $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest);
 
+        // A refused token or scope can only be answered by connecting again, which needs the connection gone.
+        if ($response->status() === 401 || $response->json('error.errors.0.reason') === 'insufficientPermissions') {
+            $connection->delete();
+
+            return;
+        }
+
         if ($response->failed()) {
             return;
         }
