@@ -1,3 +1,8 @@
+---
+name: timatic-integration
+description: "Use when building a new third-party integration for Timatic or working in /integrations/. Integrations are path-based Composer packages under /integrations/{name}/ following the Jira pattern: OAuth 2.0 or API auth, Filament pages, a Saloon connector, and a mapping table linking external resources to Timatic customers and budgets."
+---
+
 # Timatic Integration Blueprint
 
 Use skill when user want add new third-party integration to Timatic. Integrations follow Jira OAuth package pattern: path-based composer package under `/integrations/{name}/` with OAuth 2.0, Filament pages, Saloon HTTP connector, and mapping table linking external resource (project, repository, board, etc.) to Timatic customers and/or budgets.
