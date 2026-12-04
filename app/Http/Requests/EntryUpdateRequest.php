@@ -45,7 +45,7 @@ class EntryUpdateRequest extends FormRequest
             'data.attributes.customerName' => 'string',
             'data.attributes.entryType' => 'required|in:regular,correction,closing_budget_to_profit',
             'data.attributes.budgetId' => 'required_without:data.attributes.isInternal|integer|exists:budgets,id',
-            'data.attributes.description' => 'string',
+            'data.attributes.description' => 'nullable|string',
             'data.attributes.hasOvertime' => 'required|boolean',
             'data.attributes.hasCustomerOvertime' => 'required|boolean',
             'data.attributes.isInternal' => 'required_without:data.attributes.budgetId|boolean',

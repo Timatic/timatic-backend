@@ -54,7 +54,7 @@ class EntryCreateRequest extends FormRequest
             'data.attributes.userId' => 'string|exists:users,id',
             'data.attributes.userFullName' => 'string',
             'data.attributes.userEmail' => 'email|string',
-            'data.attributes.description' => 'string',
+            'data.attributes.description' => 'nullable|string',
             'data.attributes.hasOvertime' => 'required|boolean',
             'data.attributes.hasCustomerOvertime' => 'required|boolean',
             'data.attributes.isInternal' => 'required_without:data.attributes.budgetId|boolean',
