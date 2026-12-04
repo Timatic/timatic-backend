@@ -13,11 +13,11 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Timatic\GoogleCalendar\Connector;
-use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
 use Timatic\GoogleCalendar\ServiceProvider;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 
 class SyncUserCalendarJob implements ShouldQueue
 {

@@ -12,13 +12,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Collection;
 use Timatic\GoogleCalendar\Connector;
-use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 use Timatic\GoogleCalendar\DataTransferObjects\CalendarEvent;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 
 class StoreMeetCallJob implements ShouldQueue
 {
