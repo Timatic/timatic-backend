@@ -174,3 +174,20 @@ it('lists tickets with the customer and budget of their project mapping', functi
     expect($tickets->map(fn ($ticket) => [$ticket->number, $ticket->customer_id, $ticket->budget_id])->all())
         ->toBe([['ACME-12', $budget->customer_id, $budget->id]]);
 });
+
+it('lists a ticket of an archived project with the customer and budget of its mapping', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    $budget = Budget::factory()->create();
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_key' => 'OLD', 'project_name' => 'Old', 'customer_id' => $budget->customer_id, 'budget_id' => $budget->id, 'is_archived' => true]);
+    MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => [
+        ['key' => 'OLD-7', 'fields' => ['summary' => 'Migrate the old shop', 'created' => '2026-09-01T10:00:00.000+0000', 'issuetype' => ['name' => 'Task']]],
+    ]])]);
+
+    // When
+    $tickets = TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])->searchTickets(null, 'OLD-7');
+
+    // Then
+    expect($tickets->map(fn ($ticket) => [$ticket->number, $ticket->customer_id, $ticket->budget_id])->all())
+        ->toBe([['OLD-7', $budget->customer_id, $budget->id]]);
+});

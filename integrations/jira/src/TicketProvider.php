@@ -151,7 +151,7 @@ final class TicketProvider implements TicketProviderInterface
         $issueDetails = $response->dto();
 
         $projectKey = strtoupper(explode('-', $key)[0]);
-        $mapping = ProjectMapping::where('project_key', $projectKey)->active()->first();
+        $mapping = ProjectMapping::where('project_key', $projectKey)->first();
 
         return $this->mapToTicket($issueDetails->issue, $this->mergeActions($issueDetails->comments, $issueDetails->statusChanges))
             ->withMapping($mapping?->customer_id, $mapping?->budget_id);
@@ -186,7 +186,6 @@ final class TicketProvider implements TicketProviderInterface
         $mappings = ProjectMapping::query()
             ->whereIn('project_key', $issues->map(fn (JiraIssue $issue) => strtoupper(explode('-', $issue->key)[0]))->unique())
             ->when(isset($this->config['integration_id']), fn ($query) => $query->where('integration_id', $this->config['integration_id']))
-            ->active()
             ->get()
             ->keyBy('project_key');
 
