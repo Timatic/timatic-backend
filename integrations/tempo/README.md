@@ -41,7 +41,8 @@ list exactly those; remove the filter chip there to see every row again.
 Issues mirrored from another Jira instance usually start with the original issue key in their
 title, e.g. "ABC-12 Fix login". Switch on "Record mirrored issues on the original issue" in the
 Tempo integration settings and list the project keys of the originals to record such time on the
-original issue and its project mapping instead of the copy.
+original issue and its project mapping instead of the copy. An entry on such an original is pushed
+to Tempo on the copy whose title starts with the original key.
 
 With "Sync Timatic entries to Tempo" on, every entry saved or deleted on an issue of a project
 mapped in that Jira instance is created, updated or deleted in Tempo as a worklog of the
