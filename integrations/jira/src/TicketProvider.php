@@ -136,16 +136,7 @@ final class TicketProvider implements TicketProviderInterface
 
     public function fetchTicketByKey(string $key): ?Ticket
     {
-        $ticket = $this->fetchIssuesByJql('key = "'.$this->escapeJqlString(strtoupper($key)).'"')->first();
-
-        if ($ticket === null) {
-            return null;
-        }
-
-        $projectKey = strtoupper(explode('-', $ticket->number)[0]);
-        $mapping = ProjectMapping::where('project_key', $projectKey)->active()->first();
-
-        return $ticket->withMapping($mapping?->customer_id, $mapping?->budget_id);
+        return $this->fetchIssuesByJql('key = "'.$this->escapeJqlString(strtoupper($key)).'"')->first();
     }
 
     public function fetchTicketDetails(string $key): ?Ticket
@@ -188,10 +179,22 @@ final class TicketProvider implements TicketProviderInterface
     /** @return Collection<int, Ticket> */
     private function fetchIssuesByJql(string $jql): Collection
     {
-        /** @var array<int, JiraIssue> $issues */
-        $issues = $this->connector()?->send(new GetIssuesRequest($jql))->dto() ?? [];
+        /** @var array<int, JiraIssue> $jiraIssues */
+        $jiraIssues = $this->connector()?->send(new GetIssuesRequest($jql))->dto() ?? [];
+        $issues = collect($jiraIssues);
 
-        return collect($issues)->map(fn (JiraIssue $issue) => $this->mapToTicket($issue));
+        $mappings = ProjectMapping::query()
+            ->whereIn('project_key', $issues->map(fn (JiraIssue $issue) => strtoupper(explode('-', $issue->key)[0]))->unique())
+            ->when(isset($this->config['integration_id']), fn ($query) => $query->where('integration_id', $this->config['integration_id']))
+            ->active()
+            ->get()
+            ->keyBy('project_key');
+
+        return $issues->map(function (JiraIssue $issue) use ($mappings): Ticket {
+            $mapping = $mappings->get(strtoupper(explode('-', $issue->key)[0]));
+
+            return $this->mapToTicket($issue)->withMapping($mapping?->customer_id, $mapping?->budget_id);
+        });
     }
 
     private function resolveJiraAccountId(string $email): ?string
