@@ -110,3 +110,26 @@ it('does not push entries that the worklog sync imported', function () {
     Context::forget('entry_sync_source');
     $mock->assertNothingSent();
 });
+
+it('creates the Tempo worklog of an entry on a mirrored original issue on its copy', function () {
+    // Given
+    $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $jira->id, 'sync_to_tempo' => true, 'mirrored_issues_enabled' => true, 'mirrored_issue_prefixes' => ['SILO']]]);
+    $user = User::factory()->create(['email' => 'ann@example.com']);
+    $mock = MockClient::global([
+        GetIssuesRequest::class => MockResponse::make(['issues' => [
+            ['id' => '30002', 'key' => 'VI-124', 'fields' => ['summary' => 'Follow-up of SILO-9195', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000']],
+            ['id' => '30001', 'key' => 'VI-123', 'fields' => ['summary' => 'SILO-9195 WMS generic setup questions', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000']],
+        ]]),
+        GetUserByEmailRequest::class => MockResponse::make([['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']]),
+        CreateWorklogRequest::class => MockResponse::make(['tempoWorklogId' => 70020]),
+    ]);
+
+    // When
+    $entry = Entry::factory()->create(['user_id' => $user->id, 'ticket_number' => 'SILO-9195']);
+
+    // Then
+    $mock->assertSent(fn (GetIssuesRequest $request): bool => $request->query()->get('jql') === 'summary ~ "\"SILO-9195\""');
+    $mock->assertSent(fn (CreateWorklogRequest $request): bool => $request->body()->get('issueId') === 30001);
+    expect($entry->refresh()->external_id)->toBe('70020');
+});

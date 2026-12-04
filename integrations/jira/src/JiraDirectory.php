@@ -42,6 +42,23 @@ final class JiraDirectory
     }
 
     /**
+     * The copy of an issue mirrored from another Jira instance carries the original key at the start of its title,
+     * e.g. "ABC-12 Fix login".
+     */
+    public function findMirroredIssueId(Integration $jira, string $originalKey): ?int
+    {
+        $originalKey = strtoupper($originalKey);
+
+        return Cache::rememberForever("jira.mirrored_issue_id.{$jira->id}.{$originalKey}", function () use ($jira, $originalKey): ?int {
+            /** @var array<int, JiraIssue> $issues */
+            $issues = $this->connector($jira)->send(new GetIssuesRequest('summary ~ "\"'.$originalKey.'\""'))->dto();
+            $copy = collect($issues)->first(fn (JiraIssue $issue): bool => preg_match('/^'.preg_quote($originalKey, '/').'\b/i', $issue->summary) === 1);
+
+            return $copy?->id === null ? null : (int) $copy->id;
+        });
+    }
+
+    /**
      * @param  Collection<int, string>  $issueKeys
      * @return Collection<string, non-falsy-string> the epic key per issue key, without the issues that have no epic
      */

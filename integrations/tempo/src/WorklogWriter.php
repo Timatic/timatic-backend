@@ -26,7 +26,7 @@ final class WorklogWriter
     {
         foreach ($this->integrationsFor($entry) as $tempo) {
             $jira = Integration::find((int) ($tempo->config['jira_integration_id'] ?? 0));
-            $issueId = $this->jiraDirectory->isConnected($jira) ? $this->jiraDirectory->findIssueId($jira, $entry->ticket_number) : null;
+            $issueId = $this->jiraDirectory->isConnected($jira) ? $this->findIssueId($tempo, $jira, $entry->ticket_number) : null;
             $accountId = $jira !== null && $issueId !== null && $entry->user !== null ? $this->jiraDirectory->findAccountId($jira, $entry->user) : null;
 
             if ($issueId === null || $accountId === null) {
@@ -76,6 +76,23 @@ final class WorklogWriter
         return Integration::query()->where('type', 'tempo')->get()
             ->filter(fn (Integration $tempo): bool => ($tempo->config['sync_to_tempo'] ?? false)
                 && filled($tempo->config['api_token'] ?? null)
-                && ProjectMapping::active()->where('integration_id', (int) ($tempo->config['jira_integration_id'] ?? 0))->where('project_key', $projectKey)->exists());
+                && ($this->isMirroredOriginal($tempo, $projectKey)
+                    || ProjectMapping::active()->where('integration_id', (int) ($tempo->config['jira_integration_id'] ?? 0))->where('project_key', $projectKey)->exists()));
+    }
+
+    private function findIssueId(Integration $tempo, Integration $jira, string $ticketNumber): ?int
+    {
+        $projectKey = strtoupper((string) strtok($ticketNumber, '-'));
+
+        return $this->isMirroredOriginal($tempo, $projectKey)
+            ? $this->jiraDirectory->findMirroredIssueId($jira, $ticketNumber)
+            : $this->jiraDirectory->findIssueId($jira, $ticketNumber);
+    }
+
+    /** The Tempo import books time on a mirrored copy on its original, so the original is pushed back to the copy */
+    private function isMirroredOriginal(Integration $tempo, string $projectKey): bool
+    {
+        return ($tempo->config['mirrored_issues_enabled'] ?? false)
+            && in_array($projectKey, $tempo->config['mirrored_issue_prefixes'] ?? [], true);
     }
 }
