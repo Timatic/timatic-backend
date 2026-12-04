@@ -51,7 +51,7 @@ final class TicketProvider implements TicketProviderInterface
             : 'text ~ "'.$this->escapeJqlString($search).'*"';
 
         if ($customer === null) {
-            $hiddenProjectFilter = $this->hiddenProjectFilter(includeArchived: ! $isTicketKey);
+            $hiddenProjectFilter = $this->hiddenProjectFilter(hideArchived: ! $isTicketKey);
 
             return $this->fetchIssuesByJql($hiddenProjectFilter === null ? $jql : $jql.' AND '.$hiddenProjectFilter);
         }
@@ -81,9 +81,9 @@ final class TicketProvider implements TicketProviderInterface
     }
 
     /** Copies that Backbone Issue Sync mirrors from another Jira instance are never booked on, so they never show */
-    private function hiddenProjectFilter(bool $includeArchived): ?string
+    private function hiddenProjectFilter(bool $hideArchived): ?string
     {
-        $archivedProjectKeys = $includeArchived
+        $archivedProjectKeys = $hideArchived
             ? ProjectMapping::where('integration_id', $this->config['integration_id'] ?? null)->where('is_archived', true)->pluck('project_key')
             : collect();
         $hiddenProjectKeys = $archivedProjectKeys->merge($this->backboneProjectKeys())->unique()->values();
@@ -116,7 +116,7 @@ final class TicketProvider implements TicketProviderInterface
             return collect();
         }
 
-        $hiddenProjectFilter = $this->hiddenProjectFilter(includeArchived: false);
+        $hiddenProjectFilter = $this->hiddenProjectFilter(hideArchived: false);
 
         return $this->fetchIssuesByJql('reporter = "'.$this->escapeJqlString($accountId).'"'.($hiddenProjectFilter === null ? '' : ' AND '.$hiddenProjectFilter).' ORDER BY created DESC');
     }

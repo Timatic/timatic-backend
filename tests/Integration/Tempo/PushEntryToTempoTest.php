@@ -156,3 +156,20 @@ it('creates the Tempo worklog of an entry on an original issue that only another
     $mock->assertSent(fn (CreateWorklogRequest $request): bool => $request->body()->get('issueId') === 30001);
     expect($entry->refresh()->external_id)->toBe('70021');
 });
+
+it('searches the copy of an original issue without one only once while the entry is saved again', function () {
+    // Given
+    $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp, 'backbone_project_keys' => ['VI']]]);
+    $thesis = Integration::factory()->create(['type' => 'jira', 'config' => []]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $jira->id, 'sync_to_tempo' => true]]);
+    ProjectMapping::query()->create(['integration_id' => $thesis->id, 'project_key' => 'TTD', 'project_name' => 'Team Graan']);
+    $user = User::factory()->create(['email' => 'ann@example.com']);
+    $mock = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+    $entry = Entry::factory()->create(['user_id' => $user->id, 'ticket_number' => 'TTD-12']);
+
+    // When
+    $entry->update(['description' => 'Changed']);
+
+    // Then
+    $mock->assertSentCount(1, GetIssuesRequest::class);
+});

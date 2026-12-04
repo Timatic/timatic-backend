@@ -57,13 +57,20 @@ final class JiraDirectory
         $originalKey = strtoupper($originalKey);
         $projects = collect($this->backboneProjectKeys($jira))->map(fn (string $key): string => '"'.$key.'"')->implode(', ');
 
-        return Cache::rememberForever("jira.mirrored_issue_id.{$jira->id}.{$originalKey}", function () use ($jira, $originalKey, $projects): ?int {
-            /** @var array<int, JiraIssue> $issues */
-            $issues = $this->connector($jira)->send(new GetIssuesRequest('issue.property[k15t.backbone.syncinfo].remoteIssueKey = "'.$originalKey.'" AND project in ('.$projects.')'))->dto();
-            $id = $issues[0]->id ?? null;
+        $cacheKey = "jira.backbone_copy_id.{$jira->id}.{$originalKey}";
+        $cachedId = Cache::get($cacheKey);
 
-            return $id === null ? null : (int) $id;
-        });
+        if ($cachedId !== null) {
+            return $cachedId === 0 ? null : $cachedId;
+        }
+
+        /** @var array<int, JiraIssue> $issues */
+        $issues = $this->connector($jira)->send(new GetIssuesRequest('issue.property[k15t.backbone.syncinfo].remoteIssueKey = "'.$originalKey.'" AND project in ('.$projects.')'))->dto();
+        $id = isset($issues[0]->id) ? (int) $issues[0]->id : null;
+        // A copy only appears once Backbone has synced the original, so a miss is remembered for a while only
+        Cache::put($cacheKey, $id ?? 0, $id === null ? now()->addHour() : null);
+
+        return $id;
     }
 
     /**
