@@ -53,7 +53,8 @@ final class WorklogImporter
         $jiraIssues = $worklogs->pluck('issueId')->unique()
             ->mapWithKeys(fn (string $issueId): array => [$issueId => $tickets->fetchTicketByKey($issueId)])
             ->filter();
-        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $tempo));
+        $remoteIssueKeys = $this->mirroredIssuePrefixes($tempo) === [] ? collect() : $this->jiraDirectory->remoteIssueKeys($jira, $jiraIssues->pluck('number'));
+        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $remoteIssueKeys->get($ticket->number), $tempo));
         $epicKeys = $this->findEpicKeys($jira, $jiraIssues, $issues);
         $users = $this->jiraDirectory->timaticUsers($jira, $worklogs->pluck('authorAccountId'));
         $unmappedAccountIds = [];
@@ -235,36 +236,33 @@ final class WorklogImporter
         });
     }
 
-    /**
-     * Issues mirrored from another Jira instance start with the original issue key, e.g. "ABC-12 Fix login".
-     * Time on such a copy counts for the original issue.
-     */
-    private function resolveMirroredIssue(Ticket $issue, Integration $tempo): Ticket
+    /** Time on an issue that Backbone Issue Sync mirrors from one of the configured projects counts for the original issue */
+    private function resolveMirroredIssue(Ticket $issue, ?string $remoteIssueKey, Integration $tempo): Ticket
     {
-        $mirroredIssuePrefixes = ($tempo->config['mirrored_issues_enabled'] ?? false) ? ($tempo->config['mirrored_issue_prefixes'] ?? []) : [];
+        $originalKey = strtoupper((string) $remoteIssueKey);
 
-        if ($mirroredIssuePrefixes === []) {
+        if (! in_array(strtok($originalKey, '-'), $this->mirroredIssuePrefixes($tempo), true)) {
             return $issue;
         }
 
-        $prefixes = implode('|', array_map(fn (string $prefix) => preg_quote($prefix, '/'), $mirroredIssuePrefixes));
-
-        if (preg_match('/^((?:'.$prefixes.')-\d+)\b[\s:\-]*(.*)$/i', $issue->title, $matches) !== 1) {
-            return $issue;
-        }
-
-        $key = strtoupper($matches[1]);
-        $title = trim($matches[2]);
+        // Copies of some projects repeat the original key in their title, e.g. "ABC-12 Fix login"
+        $title = trim((string) preg_replace('/^'.preg_quote($originalKey, '/').'\b[\s:\-]*/i', '', $issue->title));
 
         return new Ticket(
             type: $issue->type,
-            id: $key,
-            number: $key,
+            id: $originalKey,
+            number: $originalKey,
             title: $title !== '' ? $title : $issue->title,
             created_at: $issue->created_at,
             closed_at: $issue->closed_at,
             url: $issue->url,
         );
+    }
+
+    /** @return array<int, string> */
+    private function mirroredIssuePrefixes(Integration $tempo): array
+    {
+        return ($tempo->config['mirrored_issues_enabled'] ?? false) ? ($tempo->config['mirrored_issue_prefixes'] ?? []) : [];
     }
 
     private function isLocked(Entry $entry): bool

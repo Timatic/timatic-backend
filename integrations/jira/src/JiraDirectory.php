@@ -41,21 +41,29 @@ final class JiraDirectory
         });
     }
 
-    /**
-     * The copy of an issue mirrored from another Jira instance carries the original key at the start of its title,
-     * e.g. "ABC-12 Fix login".
-     */
+    /** The copy of an issue that Backbone Issue Sync mirrors from another Jira instance */
     public function findMirroredIssueId(Integration $jira, string $originalKey): ?int
     {
         $originalKey = strtoupper($originalKey);
 
         return Cache::rememberForever("jira.mirrored_issue_id.{$jira->id}.{$originalKey}", function () use ($jira, $originalKey): ?int {
             /** @var array<int, JiraIssue> $issues */
-            $issues = $this->connector($jira)->send(new GetIssuesRequest('summary ~ "\"'.$originalKey.'\""'))->dto();
-            $copy = collect($issues)->first(fn (JiraIssue $issue): bool => preg_match('/^'.preg_quote($originalKey, '/').'\b/i', $issue->summary) === 1);
+            $issues = $this->connector($jira)->send(new GetIssuesRequest('issue.property[k15t.backbone.syncinfo].remoteIssueKey = "'.$originalKey.'"'))->dto();
+            $id = $issues[0]->id ?? null;
 
-            return $copy?->id === null ? null : (int) $copy->id;
+            return $id === null ? null : (int) $id;
         });
+    }
+
+    /**
+     * @param  Collection<int, string>  $issueKeys
+     * @return Collection<string, non-falsy-string> the key of the counterpart in another Jira instance per issue key, without the issues Backbone Issue Sync does not mirror
+     */
+    public function remoteIssueKeys(Integration $jira, Collection $issueKeys): Collection
+    {
+        return $this->issuesByKey($jira, $issueKeys)
+            ->map(fn (JiraIssue $issue): ?string => $issue->remoteIssueKey)
+            ->filter();
     }
 
     /**

@@ -168,7 +168,8 @@ it('records a worklog on a mirrored issue against the original issue of the othe
         GetIssuesRequest::class => MockResponse::make(['issues' => [[
             'id' => '5001',
             'key' => 'PIO-7',
-            'fields' => ['summary' => 'ABC-42 Fix login', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000'],
+            'fields' => ['summary' => 'Fix login', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000'],
+            'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-42']]],
         ]]]),
         GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
     ]);
@@ -240,6 +241,7 @@ it('remembers the unmapped project of a mirrored issue in the Jira instance of t
             'id' => '5001',
             'key' => 'PIO-7',
             'fields' => ['summary' => 'ABC-42 Fix login', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000'],
+            'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-42']]],
         ]]]),
         GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
     ]);
@@ -441,7 +443,7 @@ it('books a worklog on a mirrored issue on the project of the original, also whe
     ProjectMapping::query()->create(['integration_id' => $pionect->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'is_mapped_per_epic' => true]);
     EpicMapping::query()->create(['integration_id' => $pionect->id, 'epic_key' => 'ABC-3', 'epic_name' => 'Acme', 'customer_id' => $epicBudget->customer_id, 'budget_id' => $epicBudget->id]);
     User::factory()->create(['email' => 'ann@example.com']);
-    $mirror = ['id' => '5001', 'key' => 'PIO-7', 'fields' => ['summary' => 'ABC-12 Fix login', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000']];
+    $mirror = ['id' => '5001', 'key' => 'PIO-7', 'fields' => ['summary' => 'ABC-12 Fix login', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000'], 'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-12']]]];
     $sameKey = ['id' => '6001', 'key' => 'ABC-12', 'fields' => ['summary' => 'Website offline', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000', 'parent' => ['key' => 'ABC-3']]];
     $worklog = ['timeSpentSeconds' => 3600, 'startDateTimeUtc' => '2026-11-18T08:00:00Z', 'description' => '', 'updatedAt' => '2026-11-18T12:00:00Z', 'author' => ['accountId' => 'acc-1']];
     MockClient::global([
@@ -450,7 +452,11 @@ it('books a worklog on a mirrored issue on the project of the original, also whe
             [...$worklog, 'tempoWorklogId' => 70010, 'issue' => ['id' => 6001]],
         ]]),
         GetDeletedWorklogsRequest::class => MockResponse::make(['metadata' => ['count' => 0], 'results' => []]),
-        GetIssuesRequest::class => fn (PendingRequest $request) => MockResponse::make(['issues' => [$request->query()->get('jql') === 'key = "5001"' ? $mirror : $sameKey]]),
+        GetIssuesRequest::class => fn (PendingRequest $request) => MockResponse::make(['issues' => match ($request->query()->get('jql')) {
+            'key = "5001"' => [$mirror],
+            'key in ("PIO-7","ABC-12")' => [$mirror, $sameKey],
+            default => [$sameKey],
+        }]),
         GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
     ]);
 
@@ -458,6 +464,9 @@ it('books a worklog on a mirrored issue on the project of the original, also whe
     $this->artisan('tempo:sync-worklogs')->assertSuccessful();
 
     // Then
-    expect(Entry::query()->where('external_id', '70009')->sole()->budget_id)->toBe($originalBudget->id)
+    $mirrored = Entry::query()->where('external_id', '70009')->sole();
+    expect($mirrored->ticket_number)->toBe('ABC-12')
+        ->and($mirrored->ticket_title)->toBe('Fix login')
+        ->and($mirrored->budget_id)->toBe($originalBudget->id)
         ->and(Entry::query()->where('external_id', '70010')->sole()->budget_id)->toBe($epicBudget->id);
 });

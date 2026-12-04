@@ -38,11 +38,11 @@ has a customer and budget. The Tempo integration settings then show how many Jir
 and projects that concerns, with links to the user mapping, epic mapping and project mapping that
 list exactly those; remove the filter chip there to see every row again.
 
-Issues mirrored from another Jira instance usually start with the original issue key in their
-title, e.g. "ABC-12 Fix login". Switch on "Record mirrored issues on the original issue" in the
-Tempo integration settings and list the project keys of the originals to record such time on the
-original issue and its project mapping instead of the copy. An entry on such an original is pushed
-to Tempo on the copy whose title starts with the original key.
+Issues mirrored from another Jira instance by Backbone Issue Sync remember their original, even
+when the copy has another number or title (Pionect VIS-840 is Thesis VIS-747). Switch on "Record
+mirrored issues on the original issue" in the Tempo integration settings and list the project keys
+of the originals to record time on such a copy on the original issue and its project mapping. An
+entry on such an original is pushed to Tempo on its copy.
 
 With "Sync Timatic entries to Tempo" on, every entry saved or deleted on an issue of a project
 mapped in that Jira instance is created, updated or deleted in Tempo as a worklog of the

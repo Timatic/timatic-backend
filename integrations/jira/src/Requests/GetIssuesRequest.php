@@ -29,6 +29,7 @@ class GetIssuesRequest extends Request implements HasRequestPagination, Paginata
             'jql' => $this->jql,
             'maxResults' => 50,
             'fields' => 'summary,created,resolutiondate,issuetype,parent',
+            'properties' => 'k15t.backbone.syncinfo',
         ];
     }
 
@@ -47,6 +48,7 @@ class GetIssuesRequest extends Request implements HasRequestPagination, Paginata
                 id: isset($issue['id']) ? (string) $issue['id'] : null,
                 parentKey: $fields['parent']['key'] ?? null,
                 hierarchyLevel: (int) ($fields['issuetype']['hierarchyLevel'] ?? 0),
+                remoteIssueKey: $issue['properties']['k15t.backbone.syncinfo']['remoteIssueKey'][0] ?? null,
             );
         }, $response->json('issues') ?? []);
     }
