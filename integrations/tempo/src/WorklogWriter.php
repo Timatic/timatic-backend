@@ -89,10 +89,25 @@ final class WorklogWriter
             : $this->jiraDirectory->findIssueId($jira, $ticketNumber);
     }
 
-    /** The Tempo import books time on a mirrored copy on its original, so the original is pushed back to the copy */
+    /**
+     * The Tempo import books time on a copy in a Backbone project on its original, so the original is pushed back to the copy.
+     * Timatic only knows the originals: a key of a Backbone project, or of a project that only another Jira instance maps.
+     */
     private function isMirroredOriginal(Integration $tempo, string $projectKey): bool
     {
-        return ($tempo->config['mirrored_issues_enabled'] ?? false)
-            && in_array($projectKey, $tempo->config['mirrored_issue_prefixes'] ?? [], true);
+        $jira = Integration::find((int) ($tempo->config['jira_integration_id'] ?? 0));
+        $backboneProjectKeys = $jira === null ? [] : $this->jiraDirectory->backboneProjectKeys($jira);
+
+        if ($backboneProjectKeys === []) {
+            return false;
+        }
+
+        if (in_array($projectKey, $backboneProjectKeys, true)) {
+            return true;
+        }
+
+        $mappedIntegrationIds = ProjectMapping::active()->where('project_key', $projectKey)->pluck('integration_id');
+
+        return $mappedIntegrationIds->isNotEmpty() && ! $mappedIntegrationIds->contains($jira->id);
     }
 }

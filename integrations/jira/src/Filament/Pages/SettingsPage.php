@@ -17,6 +17,7 @@ use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Schema;
 use Timatic\Jira\Connector;
 use Timatic\Jira\DataTransferObjects\JiraCloudResource;
+use Timatic\Jira\Models\ProjectMapping;
 use Timatic\Jira\OAuthConnector;
 use Timatic\Jira\OAuthService;
 use Timatic\Jira\Requests\GetMyselfRequest;
@@ -48,6 +49,7 @@ class SettingsPage extends Page
 
         $this->form->fill([
             'title' => $integration->title,
+            'backbone_project_keys' => $integration->config['backbone_project_keys'] ?? [],
         ]);
 
         if (session('jira_success')) {
@@ -102,6 +104,13 @@ class SettingsPage extends Page
             Callout::make(__('jira::jira.settings.callout_connected_title'))
                 ->success()
                 ->description(__('jira::jira.settings.callout_connected_description', ['cloud_url' => $config['cloud_url'] ?? ''])),
+            Select::make('backbone_project_keys')
+                ->label(__('jira::jira.settings.field_backbone_projects'))
+                ->helperText(__('jira::jira.settings.field_backbone_projects_helper'))
+                ->multiple()
+                ->searchable()
+                ->options(fn (): array => ProjectMapping::query()->where('integration_id', $this->getRecord()->getKey())->orderBy('project_key')
+                    ->get()->mapWithKeys(fn (ProjectMapping $project): array => [$project->project_key => "{$project->project_key} – {$project->project_name}"])->all()),
         ])->statePath('data');
     }
 
@@ -211,7 +220,10 @@ class SettingsPage extends Page
                     $data = $this->form->getState();
                     $integration = $this->getIntegration();
 
-                    $integration->update(['title' => $data['title']]);
+                    $integration->update([
+                        'title' => $data['title'],
+                        'config' => array_merge($integration->config ?? [], ['backbone_project_keys' => array_values($data['backbone_project_keys'] ?? [])]),
+                    ]);
 
                     Notification::make()->title(__('jira::jira.settings.notification_saved'))->success()->send();
                 })

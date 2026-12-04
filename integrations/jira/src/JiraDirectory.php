@@ -41,14 +41,25 @@ final class JiraDirectory
         });
     }
 
+    /**
+     * Projects whose issues are copies that Backbone Issue Sync mirrors from another Jira instance, where the original is leading
+     *
+     * @return array<int, string>
+     */
+    public function backboneProjectKeys(Integration $jira): array
+    {
+        return $jira->config['backbone_project_keys'] ?? [];
+    }
+
     /** The copy of an issue that Backbone Issue Sync mirrors from another Jira instance */
     public function findMirroredIssueId(Integration $jira, string $originalKey): ?int
     {
         $originalKey = strtoupper($originalKey);
+        $projects = collect($this->backboneProjectKeys($jira))->map(fn (string $key): string => '"'.$key.'"')->implode(', ');
 
-        return Cache::rememberForever("jira.mirrored_issue_id.{$jira->id}.{$originalKey}", function () use ($jira, $originalKey): ?int {
+        return Cache::rememberForever("jira.mirrored_issue_id.{$jira->id}.{$originalKey}", function () use ($jira, $originalKey, $projects): ?int {
             /** @var array<int, JiraIssue> $issues */
-            $issues = $this->connector($jira)->send(new GetIssuesRequest('issue.property[k15t.backbone.syncinfo].remoteIssueKey = "'.$originalKey.'"'))->dto();
+            $issues = $this->connector($jira)->send(new GetIssuesRequest('issue.property[k15t.backbone.syncinfo].remoteIssueKey = "'.$originalKey.'" AND project in ('.$projects.')'))->dto();
             $id = $issues[0]->id ?? null;
 
             return $id === null ? null : (int) $id;

@@ -53,9 +53,10 @@ final class WorklogImporter
         $jiraIssues = $worklogs->pluck('issueId')->unique()
             ->mapWithKeys(fn (string $issueId): array => [$issueId => $tickets->fetchTicketByKey($issueId)])
             ->filter();
-        $mirroredIssuePrefixes = ($tempo->config['mirrored_issues_enabled'] ?? false) ? ($tempo->config['mirrored_issue_prefixes'] ?? []) : [];
-        $remoteIssueKeys = $mirroredIssuePrefixes === [] ? collect() : $this->jiraDirectory->remoteIssueKeys($jira, $jiraIssues->pluck('number'));
-        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $remoteIssueKeys->get($ticket->number), $mirroredIssuePrefixes));
+        $backboneProjectKeys = $this->jiraDirectory->backboneProjectKeys($jira);
+        $backboneIssueKeys = $jiraIssues->filter(fn (Ticket $ticket): bool => in_array($this->projectKey($ticket), $backboneProjectKeys, true))->pluck('number');
+        $remoteIssueKeys = $backboneIssueKeys->isEmpty() ? collect() : $this->jiraDirectory->remoteIssueKeys($jira, $backboneIssueKeys);
+        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $remoteIssueKeys->get($ticket->number)));
         $epicKeys = $this->findEpicKeys($jira, $jiraIssues, $issues);
         $users = $this->jiraDirectory->timaticUsers($jira, $worklogs->pluck('authorAccountId'));
         $unmappedAccountIds = [];
@@ -238,18 +239,14 @@ final class WorklogImporter
         });
     }
 
-    /**
-     * Time on an issue that Backbone Issue Sync mirrors from one of the configured projects counts for the original issue
-     *
-     * @param  array<int, string>  $mirroredIssuePrefixes
-     */
-    private function resolveMirroredIssue(Ticket $issue, ?string $remoteIssueKey, array $mirroredIssuePrefixes): Ticket
+    /** Time on a copy in a Backbone project counts for its original issue in the other Jira instance */
+    private function resolveMirroredIssue(Ticket $issue, ?string $remoteIssueKey): Ticket
     {
-        $originalKey = strtoupper((string) $remoteIssueKey);
-
-        if (! in_array(strtok($originalKey, '-'), $mirroredIssuePrefixes, true)) {
+        if ($remoteIssueKey === null) {
             return $issue;
         }
+
+        $originalKey = strtoupper($remoteIssueKey);
 
         // Copies of some projects repeat the original key in their title, e.g. "ABC-12 Fix login"
         $title = trim((string) preg_replace('/^'.preg_quote($originalKey, '/').'\b[\s:\-]*/i', '', $issue->title));

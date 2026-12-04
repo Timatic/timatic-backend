@@ -9,6 +9,7 @@ use Saloon\Http\Request;
 use Saloon\Http\Response;
 use Tests\Concerns\LoginUser;
 use Timatic\Jira\Filament\Pages\SettingsPage;
+use Timatic\Jira\Models\ProjectMapping;
 use Timatic\Jira\Requests\GetMyselfRequest;
 use Timatic\Jira\Requests\GetTenantInfoRequest;
 
@@ -64,4 +65,21 @@ it('stores nothing when jira rejects the api token', function () {
 
     // Then
     expect($integration->refresh()->config)->toBe([]);
+});
+
+it('stores the projects mirrored by Backbone', function () {
+    // Given
+    $this->loginUser(permissions: ['integrations.read']);
+    Filament::setCurrentPanel('admin');
+    $integration = Integration::create(['title' => 'Jira', 'type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);
+    ProjectMapping::query()->create(['integration_id' => $integration->id, 'project_key' => 'VIS', 'project_name' => 'Visma']);
+
+    // When
+    Livewire::test(SettingsPage::class, ['record' => $integration->id])
+        ->fillForm(['title' => 'Pionect', 'backbone_project_keys' => ['VIS']])
+        ->callAction('save')
+        ->assertHasNoFormErrors();
+
+    // Then
+    expect($integration->refresh()->config['backbone_project_keys'])->toBe(['VIS']);
 });

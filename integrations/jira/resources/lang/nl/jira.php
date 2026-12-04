@@ -42,6 +42,8 @@ return [
         'action_confirm_site' => 'Bevestigen',
         'callout_select_site_title' => 'Selecteer Jira omgeving',
         'callout_select_site_description' => 'Meerdere Jira omgevingen gevonden. Selecteer de juiste omgeving hieronder.',
+        'field_backbone_projects' => 'Projecten gespiegeld door Backbone',
+        'field_backbone_projects_helper' => 'Kopieën die Backbone Issue Sync uit een andere Jira-instantie spiegelt. Timatic verbergt deze projecten in de ticketlijst en boekt hun tijd op het originele issue; entries op het origineel gaan naar Tempo op de kopie.',
         'field_select_site' => 'Jira omgeving',
         'notification_connected' => 'Verbonden met Jira.',
         'notification_select_site_required' => 'Selecteer een Jira omgeving.',

@@ -113,8 +113,8 @@ it('does not push entries that the worklog sync imported', function () {
 
 it('creates the Tempo worklog of an entry on a mirrored original issue on its copy', function () {
     // Given
-    $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
-    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $jira->id, 'sync_to_tempo' => true, 'mirrored_issues_enabled' => true, 'mirrored_issue_prefixes' => ['VIS']]]);
+    $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp, 'backbone_project_keys' => ['VIS']]]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $jira->id, 'sync_to_tempo' => true]]);
     $user = User::factory()->create(['email' => 'ann@example.com']);
     $mock = MockClient::global([
         GetIssuesRequest::class => MockResponse::make(['issues' => [
@@ -128,7 +128,31 @@ it('creates the Tempo worklog of an entry on a mirrored original issue on its co
     $entry = Entry::factory()->create(['user_id' => $user->id, 'ticket_number' => 'VIS-747']);
 
     // Then
-    $mock->assertSent(fn (GetIssuesRequest $request): bool => $request->query()->get('jql') === 'issue.property[k15t.backbone.syncinfo].remoteIssueKey = "VIS-747"');
+    $mock->assertSent(fn (GetIssuesRequest $request): bool => $request->query()->get('jql') === 'issue.property[k15t.backbone.syncinfo].remoteIssueKey = "VIS-747" AND project in ("VIS")');
     $mock->assertSent(fn (CreateWorklogRequest $request): bool => $request->body()->get('issueId') === 30001);
     expect($entry->refresh()->external_id)->toBe('70020');
+});
+
+it('creates the Tempo worklog of an entry on an original issue that only another Jira instance maps on its copy in a Backbone project', function () {
+    // Given
+    $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp, 'backbone_project_keys' => ['VI']]]);
+    $thesis = Integration::factory()->create(['type' => 'jira', 'config' => []]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $jira->id, 'sync_to_tempo' => true]]);
+    ProjectMapping::query()->create(['integration_id' => $thesis->id, 'project_key' => 'SILO', 'project_name' => 'Silo']);
+    $user = User::factory()->create(['email' => 'ann@example.com']);
+    $mock = MockClient::global([
+        GetIssuesRequest::class => MockResponse::make(['issues' => [
+            ['id' => '30001', 'key' => 'VI-8993', 'fields' => ['summary' => 'SILO-9266 Dropdowns', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000']],
+        ]]),
+        GetUserByEmailRequest::class => MockResponse::make([['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']]),
+        CreateWorklogRequest::class => MockResponse::make(['tempoWorklogId' => 70021]),
+    ]);
+
+    // When
+    $entry = Entry::factory()->create(['user_id' => $user->id, 'ticket_number' => 'SILO-9266']);
+
+    // Then
+    $mock->assertSent(fn (GetIssuesRequest $request): bool => $request->query()->get('jql') === 'issue.property[k15t.backbone.syncinfo].remoteIssueKey = "SILO-9266" AND project in ("VI")');
+    $mock->assertSent(fn (CreateWorklogRequest $request): bool => $request->body()->get('issueId') === 30001);
+    expect($entry->refresh()->external_id)->toBe('70021');
 });
