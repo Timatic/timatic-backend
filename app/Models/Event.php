@@ -46,6 +46,10 @@ class Event extends Model
 
     public const RETENTION_DAYS = 30;
 
+    public const MAX_DURATION_HOURS = 24;
+
+    public const CLOCK_SKEW_TOLERANCE_MINUTES = 5;
+
     private const ESTIMATED_DURATION_MINUTES = 15;
 
     protected $fillable = [

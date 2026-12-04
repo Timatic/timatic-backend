@@ -1,5 +1,5 @@
 {
-    "openapi": "3.1.0",
+    "openapi": "3.1.2",
     "info": {
         "title": "Timatic API documentation",
         "version": "0.0.1",
@@ -2116,7 +2116,7 @@
                     {
                         "name": "include",
                         "in": "query",
-                        "description": "Available includes are `activities`, `activities.events`, `activities.events.source`, `activities.eventType`. You can include multiple options by separating them with a comma.",
+                        "description": "Available includes are `activities`, `activities.events`, `activities.events.source`, `activities.events.eventType`. You can include multiple options by separating them with a comma.",
                         "schema": {
                             "type": "string"
                         }
@@ -2451,7 +2451,14 @@
                                         "included": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/Source"
+                                                "anyOf": [
+                                                    {
+                                                        "$ref": "#/components/schemas/Source"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/EventType"
+                                                    }
+                                                ]
                                             }
                                         }
                                     },
@@ -2470,6 +2477,170 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/budgets/export-mail": {
+            "get": {
+                "operationId": "budgets.export-mail",
+                "description": "The export is built in the background and mailed to the current user as a download link.\n`GET /export-formats` lists the export types and which period parameters each one needs.",
+                "summary": "Queue an export",
+                "tags": [
+                    "ExportEmail"
+                ],
+                "parameters": [
+                    {
+                        "name": "exportType",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "budgets-monthly-excel",
+                                "budgets-excel",
+                                "entries-excel",
+                                "users-monthly-summary-excel",
+                                "hours-excel"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "year",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "minimum": 2000,
+                            "maximum": 2026
+                        }
+                    },
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 12
+                        }
+                    },
+                    {
+                        "name": "fromMonth",
+                        "in": "query",
+                        "description": "First month (`Y-m`) of an export with period option `month-range`.",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "toMonth",
+                        "in": "query",
+                        "description": "Last month (`Y-m`) of an export with period option `month-range`.",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "groupBy",
+                        "in": "query",
+                        "description": "Rows of the `hours-excel` export, one per value of this dimension.",
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/HoursExportDimension"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "name": "splitBy",
+                        "in": "query",
+                        "description": "Optional second row level of the `hours-excel` export, inside each group.",
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/HoursExportDimension"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        "name": "customerId",
+                        "in": "query",
+                        "description": "Filters of the `hours-excel` export.",
+                        "schema": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "budgetId",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "userId",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Export gestart. Je ontvangt een e-mail zodra het bestand klaar is."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
                     }
                 }
             }
@@ -3665,6 +3836,122 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "roles.destroy",
+                "tags": [
+                    "Role"
+                ],
+                "parameters": [
+                    {
+                        "name": "roleId",
+                        "in": "path",
+                        "required": true,
+                        "description": "The role ID",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "409": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Cannot delete a role that is still assigned to users."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/settings": {
+            "get": {
+                "operationId": "settings.show",
+                "tags": [
+                    "ShowSettings"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`Settings`",
+                        "content": {
+                            "application/vnd.api+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Settings"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/events/google-meet": {
+            "post": {
+                "operationId": "events.google-meet.store",
+                "tags": [
+                    "StoreMeetCall"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreMeetCallRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
@@ -4942,12 +5229,6 @@
                                     "null"
                                 ]
                             },
-                            "eventTypeId": {
-                                "type": [
-                                    "string",
-                                    "null"
-                                ]
-                            },
                             "customerId": {
                                 "type": [
                                     "string",
@@ -5032,30 +5313,6 @@
                                                 "type"
                                             ]
                                         }
-                                    }
-                                },
-                                "required": [
-                                    "data"
-                                ]
-                            },
-                            "eventType": {
-                                "type": "object",
-                                "properties": {
-                                    "data": {
-                                        "type": "object",
-                                        "properties": {
-                                            "id": {
-                                                "type": "string"
-                                            },
-                                            "type": {
-                                                "type": "string",
-                                                "const": "eventTypes"
-                                            }
-                                        },
-                                        "required": [
-                                            "id",
-                                            "type"
-                                        ]
                                     }
                                 },
                                 "required": [
@@ -5795,8 +6052,17 @@
                                     "null"
                                 ]
                             },
+                            "color": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
                             "hourlyRate": {
-                                "type": "string"
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             },
                             "isOwnOrganization": {
                                 "type": "boolean"
@@ -5876,11 +6142,52 @@
                                     },
                                     "isOwnOrganization": {
                                         "type": "boolean"
+                                    },
+                                    "hourlyRate": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ],
+                                        "minimum": 0
+                                    },
+                                    "color": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "pattern": "^[0-9a-f]{6}$"
                                     }
                                 },
                                 "required": [
                                     "name"
                                 ]
+                            },
+                            "relationships": {
+                                "type": "object",
+                                "properties": {
+                                    "accountManager": {
+                                        "type": "object",
+                                        "properties": {
+                                            "data": {
+                                                "type": [
+                                                    "object",
+                                                    "null"
+                                                ],
+                                                "properties": {
+                                                    "type": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "users"
+                                                        ]
+                                                    },
+                                                    "id": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         },
                         "required": [
@@ -6021,6 +6328,12 @@
                             },
                             "isBasedOnSuggestion": {
                                 "type": "boolean"
+                            },
+                            "externalId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             }
                         }
                     },
@@ -6564,6 +6877,12 @@
                                     "null"
                                 ]
                             },
+                            "externalId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
                             "ticketNumber": {
                                 "type": [
                                     "string",
@@ -6659,6 +6978,30 @@
                                 "required": [
                                     "data"
                                 ]
+                            },
+                            "eventType": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "type": {
+                                                "type": "string",
+                                                "const": "eventTypes"
+                                            }
+                                        },
+                                        "required": [
+                                            "id",
+                                            "type"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "data"
+                                ]
                             }
                         }
                     }
@@ -6692,6 +7035,10 @@
                                     },
                                     "userExternalId": {
                                         "type": "string"
+                                    },
+                                    "externalId": {
+                                        "type": "string",
+                                        "maxLength": 255
                                     },
                                     "budgetId": {
                                         "type": "integer"
@@ -6793,7 +7140,13 @@
                                 "type": "string"
                             },
                             "periodOptions": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                    "none",
+                                    "monthly",
+                                    "monthly-and-yearly",
+                                    "month-range"
+                                ]
                             },
                             "extension": {
                                 "type": "string"
@@ -6837,6 +7190,16 @@
                     "type"
                 ],
                 "title": "GitRepositoryMapping"
+            },
+            "HoursExportDimension": {
+                "type": "string",
+                "enum": [
+                    "user",
+                    "budget",
+                    "customer",
+                    "ticket"
+                ],
+                "title": "HoursExportDimension"
             },
             "Overtime": {
                 "type": "object",
@@ -7119,6 +7482,10 @@
                             "name": {
                                 "type": "string"
                             },
+                            "usersCount": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
                             "createdAt": {
                                 "type": [
                                     "string",
@@ -7307,6 +7674,34 @@
                 ],
                 "title": "RoleUpdateRequest"
             },
+            "Settings": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "const": "settings"
+                    },
+                    "attributes": {
+                        "type": "object",
+                        "properties": {
+                            "defaultHourlyRate": {
+                                "type": [
+                                    "number",
+                                    "null"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "type"
+                ],
+                "title": "Settings"
+            },
             "Source": {
                 "type": "object",
                 "properties": {
@@ -7337,6 +7732,58 @@
                     "type"
                 ],
                 "title": "Source"
+            },
+            "StoreMeetCallRequest": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "events"
+                                ]
+                            },
+                            "attributes": {
+                                "type": "object",
+                                "properties": {
+                                    "meetingCode": {
+                                        "type": "string",
+                                        "pattern": "^[a-z]{3}-[a-z]{4}-[a-z]{3}$"
+                                    },
+                                    "title": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "No max: the extension drops a call that keeps being refused, so the job cuts a long title."
+                                    },
+                                    "startedAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "endedAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "meetingCode",
+                                    "startedAt",
+                                    "endedAt"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "type"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ],
+                "title": "StoreMeetCallRequest"
             },
             "SuggestionIntegration": {
                 "type": "object",
@@ -7792,7 +8239,10 @@
                                         "type": "boolean"
                                     },
                                     "userId": {
-                                        "type": "string"
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
                                     },
                                     "parentId": {
                                         "type": [
@@ -8099,8 +8549,8 @@
             }
         },
         "responses": {
-            "AuthenticationException": {
-                "description": "Unauthenticated",
+            "AuthorizationException": {
+                "description": "Authorization error",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -8118,8 +8568,8 @@
                     }
                 }
             },
-            "AuthorizationException": {
-                "description": "Authorization error",
+            "AuthenticationException": {
+                "description": "Unauthenticated",
                 "content": {
                     "application/json": {
                         "schema": {

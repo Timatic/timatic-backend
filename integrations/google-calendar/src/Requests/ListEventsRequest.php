@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Timatic\GoogleCalendar\Requests;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
@@ -22,6 +23,11 @@ class ListEventsRequest extends Request
 
     protected Method $method = Method::GET;
 
+    public function __construct(
+        private readonly ?CarbonInterface $endingAfter = null,
+        private readonly ?CarbonInterface $startingBefore = null,
+    ) {}
+
     public function resolveEndpoint(): string
     {
         return '/calendars/primary/events';
@@ -35,7 +41,10 @@ class ListEventsRequest extends Request
      */
     public function createDtoFromResponse(Response $response): Collection
     {
-        return new Collection($response->json('items') ?? [])
+        /** @var array<int, array<string, mixed>> $items */
+        $items = $response->json('items') ?? [];
+
+        return new Collection($items)
             ->reject(fn (array $item): bool => ($item['status'] ?? '') === 'cancelled')
             ->filter(fn (array $item): bool => isset($item['start']['dateTime']))
             ->map(fn (array $item): CalendarEvent => CalendarEvent::fromApiResponse($item))
@@ -45,7 +54,8 @@ class ListEventsRequest extends Request
     protected function defaultQuery(): array
     {
         return [
-            'timeMin' => now()->subMinutes(self::LOOKBACK_MINUTES)->toRfc3339String(),
+            'timeMin' => ($this->endingAfter ?? now()->subMinutes(self::LOOKBACK_MINUTES))->toRfc3339String(),
+            ...($this->startingBefore === null ? [] : ['timeMax' => $this->startingBefore->toRfc3339String()]),
             'singleEvents' => 'true',
             'orderBy' => 'startTime',
             'maxResults' => 100,

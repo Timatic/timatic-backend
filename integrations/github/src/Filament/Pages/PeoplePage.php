@@ -9,8 +9,6 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
-use Filament\Navigation\NavigationItem;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -42,26 +40,9 @@ class PeoplePage extends Page implements HasTable
         $this->record = $this->resolveRecord($record);
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make(__('github::github.settings.nav_label'))
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('github::github.repository_mapping.nav_label'))
-                ->url(RepositoryMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === RepositoryMappingPage::getUrl(['record' => $record])),
-            NavigationItem::make(__('github::github.people.nav_label'))
-                ->url(PeoplePage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === PeoplePage::getUrl(['record' => $record])),
-        ];
+        return __('github::github.people.nav_label');
     }
 
     public function table(Table $table): Table

@@ -8,97 +8,39 @@ When the user brings up a new idea that falls outside the current task (e.g. a r
 
 ## Commands
 
-```bash
-composer dev           # Start dev server, queue worker, log viewer, and Vite concurrently
-composer test          # Run full Pest test suite
-composer architecture  # Run only the architecture tests (fast, needs no database)
-composer fix           # Fix code style with Pint
-composer lint          # Check code style (no write)
-composer analyse       # Run PHPStan (level 8)
-composer prepare-commit  # fix + analyse + test (run before committing)
-```
-
-Single test:
-```bash
-vendor/bin/pest tests/Feature/Customers/IndexTest.php
-vendor/bin/pest --filter="test name"
-```
-
-Database:
-```bash
-php artisan migrate --seed
-```
+- `composer prepare-commit` (fix + analyse + test) before committing.
+- `composer architecture` runs only the architecture tests: fast, needs no database.
 
 ## Architecture
 
-**Timatic is a time-tracking system** for engineers to log work against customers, tickets, and budgets. There are two interfaces: a Filament admin panel (subdomain `admin.*`) and a JSON:API (subdomain `api.*`).
+**Timatic is a time-tracking system** for anyone working at a computer to log work against customers, tickets, and budgets. There are two interfaces: a JSON:API (subdomain `api.*`) that serves the frontend, the extension and every day-to-day feature, and a Filament admin panel (subdomain `admin.*`) that exists only for setup. A new feature that users touch regularly belongs in the API; the admin panel is for configuration that is set once, such as a new suggestion source or an integration.
 
 ### Domain model
 
 ```
-Customer
-  └── Budget (immutable fields: type, customer, frequency, start)
-        └── BudgetVersion (mutable: title, price, hours — audit trail)
-              └── Period (dynamically generated, never stored)
-                    └── Entry (time log: ticket, minutes, budget or pay-per-hour)
-                          └── Overtime (night/evening/weekend buckets, stored as JSON)
-
-Source (integration) → Event → Activity (grouped) → EntrySuggestion → Entry
+Customer ─▶ Budget ─▶ BudgetVersion ─▶ Period (computed, never stored) ─▶ Entry
+Source ─▶ Event ─▶ Activity ─▶ EntrySuggestion ─▶ Entry
 ```
 
-**Periods are not stored** — they are calculated at runtime from `Budget.renewal_frequency` and start/end dates.
+Terms: `docs/GLOSSARY.md`. The rules below are pinned by tests; change a rule, its test and its doc bullet together.
 
-**Budget versioning** — `Budget` holds immutable fields; `BudgetVersion` holds mutable fields so history is preserved without data loss.
-
-**Entry without budget** (`budget_id = null`, `is_internal = false`) is treated as "paid per hour".
+- **Touching `Budget`, `BudgetVersion`, `BudgetType`, `Period`, `BudgetUsageService` or budget mail → read `docs/budgets/` first.**
+- **Touching `Entry`, `EntryPolicy`, corrections, locked dates, minutes spent or time spent totals → read `docs/entries/` first.**
+- **Touching `Event`, `EventType`, `Activity`, `EntrySuggestion`, the projectors, `RebuildUserDay` or tracked domains → read `docs/suggestions/` first.**
 
 **Events are immutable** — they are stored exactly as the source delivered them and never altered afterwards. Activities and suggestions are projections rebuilt from events (`RebuildUserDay`) and may contain anything we derive. Suggestions "learn" from stored entries: an event without a customer or budget of its own is booked like the entry the user last made on an earlier occurrence of the same sequence (e.g. last week's instance of a recurring meeting). That resolution happens in `ActivityProjector`, before activities are chained, so a learned customer merges with adjacent work for that customer.
 
 ### Integration system
 
-All third-party integrations (Jira, Bitbucket, …) are path-based Composer packages under `/integrations/{name}/`. Each package:
-
-1. Has a `ServiceProvider` that registers in `IntegrationTypeRegistry` (type string → Filament UI pages) plus one registry per capability it supplies. Each capability lives in `app/Integrations/{Capability}/` with its interface, registry and service; package classes are named after the capability:
-   - `Tickets/` — `TicketProviderRegistry` → `TicketProvider implements TicketProviderInterface`
-   - `Git/` — `GitProviderRegistry` → `GitProvider implements GitProviderInterface`
-   - `Exports/` — `ExportProviderRegistry` → `ExportProvider implements ExportProviderInterface`
-   - `Suggestions/` — `SuggestionProviderRegistry` → `SuggestionProvider implements SuggestionProviderInterface`
-2. Implements OAuth 2.0 via a `{Name}OAuthService` (tokens stored encrypted in `Integration.config`)
-3. Has a mapping model (e.g. `JiraProjectMapping`) linking provider resources to Timatic customers/budgets
-4. Uses Saloon for API requests
+Third-party integrations are path-based Composer packages under `/integrations/{name}/`; conventions in `integrations/CLAUDE.md`.
 
 **Working in `/integrations/` or building a new integration → MUST activate `/timatic-integration` skill before writing any code.**
 
-#### Integration rules (always enforced)
-
-These apply when reading or writing any code in `/integrations/`:
-
-- **All HTTP calls via Saloon `Request` classes** — no Guzzle, no `Http` facade
-- **Every Saloon request implements `createDtoFromResponse()`** returning typed DTOs, never raw arrays
-- **Connector credentials bound in `ServiceProvider::register()`** via a typed credentials class — `app(Connector::class)` must resolve without manual credential passing
-
-OAuth proxy flow and callback implementation details: see `.claude/docs/integration-oauth.md`.
-
 ### JSON:API
 
-- Built on `timacdonald/json-api` (custom fork)
-- Controllers use `Spatie\QueryBuilder` for filtering/sorting/includes
+- Built on a custom fork of `timacdonald/json-api`
 - All API routes live in `routes/web.php` (not `api.php`) with `middleware(['api', 'auth:api,web'])`
 - Requests are wrapped via `EncapsulateRequestBodyWithData` middleware
-- Auth: Bearer token or API key (custom guard in `AppServiceProvider`)
-- OpenAPI docs at `/docs` via Scramble
-
-### Filament admin
-
-- Panel config in `app/Providers/Filament/AdminPanelProvider.php`
-- Shield (`bezhansalleh/filament-shield`) for role/permission management
-- `IntegrationResource` dynamically routes to integration-specific pages via `IntegrationTypeRegistry`
-
-### Testing
-
-- Pest (PHPUnit wrapper), 3 suites: `tests/Feature/`, `tests/Integration/`, `tests/Unit/`
-- Tests use `RefreshDatabase` and a custom `LoginUser` trait
-- PHPStan at level 8 with Larastan; config in `phpstan.neon`
 
 ===
 

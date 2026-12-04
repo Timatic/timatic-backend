@@ -36,6 +36,7 @@ class ServiceProvider extends BaseServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'google_calendar');
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'google_calendar');
         $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
+        $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
 
         $this->commands([SyncGoogleCalendarCommand::class]);
 
