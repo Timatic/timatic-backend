@@ -7,13 +7,13 @@ use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
-use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
 use Timatic\GoogleCalendar\Requests\RefreshTokenRequest;
 use Timatic\GoogleCalendar\ServiceProvider;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 
 uses(RefreshDatabase::class);
 
