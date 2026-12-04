@@ -1,23 +1,24 @@
 <?php
 
-use App\Integrations\TicketService;
+use App\Integrations\Tickets\TicketService;
 use App\Models\Customer;
 use App\Models\Integration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
-use Timatic\Topdesk\ChangeTicketProvider;
 use Timatic\Topdesk\Requests\GetBranchesRequest;
 use Timatic\Topdesk\Requests\GetChangeByNumberRequest;
 use Timatic\Topdesk\Requests\GetChangeProgressTrailRequest;
 use Timatic\Topdesk\Requests\GetChangesRequest;
+use Timatic\Topdesk\Requests\GetIncidentByNumberRequest;
 use Timatic\Topdesk\Requests\GetIncidentsRequest;
+use Timatic\Topdesk\TicketProvider;
 
 uses(RefreshDatabase::class);
 
 afterEach(fn () => MockClient::destroyGlobal());
 
-it('calls both the incident and change providers for a topdesk integration', function () {
+it('searches both incidents and changes of a topdesk integration', function () {
     Integration::create([
         'title' => 'TOPdesk',
         'type' => 'topdesk',
@@ -66,6 +67,7 @@ it('fetches change details with progress trail actions and resolves the customer
     $customer = Customer::factory()->create(['external_id' => 'CUST-1']);
 
     MockClient::global([
+        GetIncidentByNumberRequest::class => MockResponse::make(['message' => 'Not found'], 404),
         GetChangeByNumberRequest::class => MockResponse::make([
             'id' => 'chg-1',
             'number' => 'C 2601 001',
@@ -90,7 +92,7 @@ it('fetches change details with progress trail actions and resolves the customer
         ]),
     ]);
 
-    $ticket = ChangeTicketProvider::fromConfig(['base_url' => 'https://acme.topdesk.net'])
+    $ticket = TicketProvider::fromConfig(['base_url' => 'https://acme.topdesk.net'])
         ->fetchTicketDetails('C 2601 001');
 
     expect($ticket->type)->toBe('change')
@@ -109,6 +111,7 @@ it('maps a change number to the customer of its branch', function () {
     $customer = Customer::factory()->create(['external_id' => 'CUST-1']);
 
     MockClient::global([
+        GetIncidentByNumberRequest::class => MockResponse::make(['message' => 'Not found'], 404),
         GetChangeByNumberRequest::class => MockResponse::make([
             'id' => 'chg-1',
             'number' => 'C 2601 001',
@@ -121,7 +124,7 @@ it('maps a change number to the customer of its branch', function () {
         ]),
     ]);
 
-    $mapping = ChangeTicketProvider::fromConfig([])->findMappingByTicketKey('C 2601 001');
+    $mapping = TicketProvider::fromConfig([])->findMappingByTicketKey('C 2601 001');
 
     expect($mapping?->customer_id)->toBe($customer->id)
         ->and($mapping?->budget_id)->toBeNull();

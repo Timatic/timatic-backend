@@ -26,6 +26,9 @@
     <testsuite name="Rework">
       <directory suffix="Test.php">./integrations/rework/tests</directory>
     </testsuite>
+    <testsuite name="Topdesk">
+      <directory suffix="Test.php">./integrations/topdesk/tests</directory>
+    </testsuite>
   </testsuites>
   <php>
     <env name="APP_ENV" value="testing"/>
