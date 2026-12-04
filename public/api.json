@@ -6579,7 +6579,10 @@
                                         "format": "email"
                                     },
                                     "description": {
-                                        "type": "string"
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
                                     },
                                     "hasOvertime": {
                                         "type": "boolean"
@@ -6803,7 +6806,10 @@
                                         "type": "integer"
                                     },
                                     "description": {
-                                        "type": "string"
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
                                     },
                                     "hasOvertime": {
                                         "type": "boolean"
@@ -7692,6 +7698,9 @@
                                     "number",
                                     "null"
                                 ]
+                            },
+                            "descriptionIsOptionalWithTicket": {
+                                "type": "boolean"
                             }
                         }
                     }
