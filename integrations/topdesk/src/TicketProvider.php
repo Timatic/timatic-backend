@@ -48,7 +48,7 @@ final class TicketProvider implements TicketProviderInterface
 
     public static function ticketKeyPattern(): string
     {
-        return '(?:'.self::incidentKeyPattern().')|(?:'.self::changeKeyPattern().')';
+        return '(?:'.self::keyPattern('incident_key_pattern').')|(?:'.self::keyPattern('change_key_pattern').')';
     }
 
     /** @return Collection<int, Ticket> */
@@ -110,20 +110,15 @@ final class TicketProvider implements TicketProviderInterface
         return $this->mapChange($change, $this->mapActions($actions));
     }
 
-    private static function incidentKeyPattern(): string
+    private static function keyPattern(string $configKey): string
     {
-        return Integration::where('type', 'topdesk')->first()?->config['incident_key_pattern'] ?? self::DEFAULT_KEY_PATTERN;
-    }
-
-    private static function changeKeyPattern(): string
-    {
-        return Integration::where('type', 'topdesk')->first()?->config['change_key_pattern'] ?? self::DEFAULT_KEY_PATTERN;
+        return Integration::where('type', 'topdesk')->first()?->config[$configKey] ?? self::DEFAULT_KEY_PATTERN;
     }
 
     /** @return Collection<int, Ticket> */
     private function searchIncidents(?string $branchId, ?string $search): Collection
     {
-        $fiql = FiqlBuilder::build($branchId, $search, 'callerBranch.id', self::incidentKeyPattern());
+        $fiql = FiqlBuilder::build($branchId, $search, 'callerBranch.id', self::keyPattern('incident_key_pattern'));
 
         if ($fiql === null) {
             return collect();
@@ -138,7 +133,7 @@ final class TicketProvider implements TicketProviderInterface
     /** @return Collection<int, Ticket> */
     private function searchChanges(?string $branchId, ?string $search): Collection
     {
-        $fiql = FiqlBuilder::build($branchId, $search, 'branch.id', self::changeKeyPattern());
+        $fiql = FiqlBuilder::build($branchId, $search, 'branch.id', self::keyPattern('change_key_pattern'));
 
         if ($fiql === null) {
             return collect();

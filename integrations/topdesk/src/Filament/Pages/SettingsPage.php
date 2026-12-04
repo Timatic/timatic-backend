@@ -35,11 +35,11 @@ class SettingsPage extends Page
     public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
-
-        $config = $this->getIntegration()->config ?? [];
+        $integration = $this->getIntegration();
+        $config = $integration->config ?? [];
 
         $this->form->fill([
-            'title' => $this->getIntegration()->title,
+            'title' => $integration->title,
             'base_url' => $config['base_url'] ?? null,
             'username' => $config['username'] ?? null,
             'branch_match_field' => $config['branch_match_field'] ?? 'clientReferenceNumber',
@@ -111,20 +111,19 @@ class SettingsPage extends Page
                 ->label(__('topdesk::topdesk.settings.action_save'))
                 ->action(function (): void {
                     $data = $this->form->getState();
-                    $config = $this->getIntegration()->config ?? [];
+                    $integration = $this->getIntegration();
+                    $config = $integration->config ?? [];
 
-                    $config = array_merge($config, [
-                        'base_url' => $data['base_url'],
-                        'username' => $data['username'],
-                        'api_token' => filled($data['api_token'] ?? null) ? $data['api_token'] : ($config['api_token'] ?? null),
-                        'branch_match_field' => $data['branch_match_field'],
-                        'incident_key_pattern' => $data['incident_key_pattern'],
-                        'change_key_pattern' => $data['change_key_pattern'],
-                    ]);
-
-                    $this->getIntegration()->update([
+                    $integration->update([
                         'title' => $data['title'],
-                        'config' => $config,
+                        'config' => array_merge($config, [
+                            'base_url' => $data['base_url'],
+                            'username' => $data['username'],
+                            'api_token' => filled($data['api_token'] ?? null) ? $data['api_token'] : ($config['api_token'] ?? null),
+                            'branch_match_field' => $data['branch_match_field'],
+                            'incident_key_pattern' => $data['incident_key_pattern'],
+                            'change_key_pattern' => $data['change_key_pattern'],
+                        ]),
                     ]);
 
                     Notification::make()->title(__('topdesk::topdesk.settings.notification_saved'))->success()->send();
