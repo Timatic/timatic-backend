@@ -305,3 +305,25 @@ it('books a calendar item on the customer its attendees work for', function () {
 
     expect(Event::sole()->customer_id)->toEqual($customer->id);
 });
+
+it('fetches the events since a given date to recover missed suggestions', function () {
+    GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'summary' => 'Sprint review',
+                    'start' => ['dateTime' => now()->subDays(3)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->subDays(3)->addHour()->toRfc3339String()],
+                ],
+            ],
+        ]),
+    ]);
+
+    $this->artisan('google-calendar:sync', ['--since' => now()->subWeek()->toDateString()])->assertSuccessful();
+
+    expect(Event::sole()->title)->toBe('Sprint review');
+});

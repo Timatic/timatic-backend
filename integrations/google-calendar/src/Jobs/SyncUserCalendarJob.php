@@ -7,6 +7,7 @@ namespace Timatic\GoogleCalendar\Jobs;
 use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,7 +27,10 @@ class SyncUserCalendarJob implements ShouldQueue
     /** A user may disconnect between the job being queued and it running. */
     public bool $deleteWhenMissingModels = true;
 
-    public function __construct(private readonly GoogleCalendarConnection $calendarConnection) {}
+    public function __construct(
+        private readonly GoogleCalendarConnection $calendarConnection,
+        private readonly ?CarbonImmutable $since = null,
+    ) {}
 
     public function handle(OAuthService $oauthService, TicketService $ticketService, AttendeeCustomerService $attendeeCustomerService): void
     {
@@ -36,7 +40,9 @@ class SyncUserCalendarJob implements ShouldQueue
             return;
         }
 
-        $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest);
+        $startedAfter = $this->since ?? now()->subMinutes(ListEventsRequest::LOOKBACK_MINUTES);
+
+        $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest($startedAfter));
 
         // A refused token or scope can only be answered by connecting again, which needs the connection gone.
         if ($response->status() === 401 || $response->json('error.errors.0.reason') === 'insufficientPermissions') {
@@ -49,14 +55,12 @@ class SyncUserCalendarJob implements ShouldQueue
             return;
         }
 
-        $lookbackStartsAt = now()->subMinutes(ListEventsRequest::LOOKBACK_MINUTES);
-
         foreach ($response->dto() as $calendarEvent) {
             if ($calendarEvent->isPrivate()) {
                 continue;
             }
 
-            if (! $calendarEvent->startedAt->between($lookbackStartsAt, now())) {
+            if (! $calendarEvent->startedAt->between($startedAfter, now())) {
                 continue;
             }
 

@@ -103,6 +103,15 @@ php artisan timatic:rebundle-suggestions [--user=1] [--from=2026-06-01] [--to=20
 Pause queue workers before running this against live data, so queued rebuilds of the
 same user-days cannot interleave with the rebundle.
 
+### Fetch missed Google Calendar events
+
+The scheduled sync only looks back an hour. After a broken connection is reconnected, fetch the
+events it missed; their days are rebuilt into suggestions as they come in:
+
+```bash
+php artisan google-calendar:sync --since=2026-11-27
+```
+
 ## License
 
 Copyright (c) 2025 Timatic.

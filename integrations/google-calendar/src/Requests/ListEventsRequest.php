@@ -58,7 +58,8 @@ class ListEventsRequest extends Request
             ...($this->startingBefore === null ? [] : ['timeMax' => $this->startingBefore->toRfc3339String()]),
             'singleEvents' => 'true',
             'orderBy' => 'startTime',
-            'maxResults' => 100,
+            // Google's maximum, so a sync over a week fits in one page.
+            'maxResults' => 2500,
         ];
     }
 }
