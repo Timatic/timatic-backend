@@ -143,6 +143,18 @@ it('leaves archived projects out of a text search', function () {
     $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'text ~ "process*" AND project not in ("OLD")');
 });
 
+it('leaves projects mirrored by Backbone out of a search on an exact ticket number', function () {
+    // Given
+    $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token', 'backbone_project_keys' => ['VIS']]]);
+    $mockClient = MockClient::global([GetIssuesRequest::class => MockResponse::make(['issues' => []])]);
+
+    // When
+    TicketProvider::fromConfig([...$integration->config, 'integration_id' => $integration->id])->searchTickets(null, 'VIS-840');
+
+    // Then
+    $mockClient->assertSent(fn (GetIssuesRequest $request) => $request->query()->get('jql') === 'key = "VIS-840" AND project not in ("VIS")');
+});
+
 it('finds an exact ticket number of the customer in an archived project', function () {
     // Given
     $integration = Integration::factory()->create(['type' => 'jira', 'config' => ['cloud_id' => 'cloud-1', 'access_token' => 'token']]);

@@ -148,9 +148,9 @@ it('keeps an invoiced entry when its worklog is deleted in Tempo', function () {
 
 it('records a worklog on a mirrored issue against the original issue of the other Jira instance', function () {
     // Given
-    $pionect = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
+    $pionect = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp, 'backbone_project_keys' => ['PIO']]]);
     $thesis = Integration::factory()->create(['type' => 'jira', 'config' => []]);
-    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'mirrored_issues_enabled' => true, 'mirrored_issue_prefixes' => ['ABC'], 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
     $budget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
     ProjectMapping::query()->create(['integration_id' => $thesis->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'customer_id' => $budget->customer_id, 'budget_id' => $budget->id]);
     User::factory()->create(['email' => 'ann@example.com']);
@@ -168,7 +168,8 @@ it('records a worklog on a mirrored issue against the original issue of the othe
         GetIssuesRequest::class => MockResponse::make(['issues' => [[
             'id' => '5001',
             'key' => 'PIO-7',
-            'fields' => ['summary' => 'ABC-42 Fix login', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000'],
+            'fields' => ['summary' => 'Fix login', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000'],
+            'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-42']]],
         ]]]),
         GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
     ]);
@@ -220,9 +221,9 @@ it('remembers the Jira account and project of a skipped worklog as the ones that
 
 it('remembers the unmapped project of a mirrored issue in the Jira instance of the original, without adding it to the linked one', function () {
     // Given
-    $pionect = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
+    $pionect = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp, 'backbone_project_keys' => ['PIO']]]);
     $thesis = Integration::factory()->create(['type' => 'jira', 'config' => []]);
-    $tempo = Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'mirrored_issues_enabled' => true, 'mirrored_issue_prefixes' => ['ABC'], 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
+    $tempo = Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
     $original = ProjectMapping::query()->create(['integration_id' => $thesis->id, 'project_key' => 'ABC', 'project_name' => 'Abc']);
     User::factory()->create(['email' => 'ann@example.com']);
     MockClient::global([
@@ -240,6 +241,7 @@ it('remembers the unmapped project of a mirrored issue in the Jira instance of t
             'id' => '5001',
             'key' => 'PIO-7',
             'fields' => ['summary' => 'ABC-42 Fix login', 'issuetype' => ['name' => 'Task'], 'created' => '2026-09-01T10:00:00.000+0000'],
+            'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-42']]],
         ]]]),
         GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
     ]);
@@ -432,16 +434,17 @@ it('books a worklog on a sub-task of an epic on that epic', function () {
 
 it('books a worklog on a mirrored issue on the project of the original, also when the linked Jira has that issue key under an epic', function () {
     // Given
-    $pionect = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
+    $pionect = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp, 'backbone_project_keys' => ['PIO']]]);
     $thesis = Integration::factory()->create(['type' => 'jira', 'config' => []]);
-    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'mirrored_issues_enabled' => true, 'mirrored_issue_prefixes' => ['ABC'], 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $pionect->id, 'sync_to_timatic' => true, 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
     $originalBudget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
     $epicBudget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
+    $linkedBudget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create();
     ProjectMapping::query()->create(['integration_id' => $thesis->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'customer_id' => $originalBudget->customer_id, 'budget_id' => $originalBudget->id]);
-    ProjectMapping::query()->create(['integration_id' => $pionect->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'is_mapped_per_epic' => true]);
+    ProjectMapping::query()->create(['integration_id' => $pionect->id, 'project_key' => 'ABC', 'project_name' => 'Abc', 'is_mapped_per_epic' => true, 'customer_id' => $linkedBudget->customer_id, 'budget_id' => $linkedBudget->id]);
     EpicMapping::query()->create(['integration_id' => $pionect->id, 'epic_key' => 'ABC-3', 'epic_name' => 'Acme', 'customer_id' => $epicBudget->customer_id, 'budget_id' => $epicBudget->id]);
     User::factory()->create(['email' => 'ann@example.com']);
-    $mirror = ['id' => '5001', 'key' => 'PIO-7', 'fields' => ['summary' => 'ABC-12 Fix login', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000']];
+    $mirror = ['id' => '5001', 'key' => 'PIO-7', 'fields' => ['summary' => 'ABC-12 Fix login', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000'], 'properties' => ['k15t.backbone.syncinfo' => ['remoteIssueKey' => ['ABC-12']]]];
     $sameKey = ['id' => '6001', 'key' => 'ABC-12', 'fields' => ['summary' => 'Website offline', 'issuetype' => ['name' => 'Task', 'hierarchyLevel' => 0], 'created' => '2026-09-01T10:00:00.000+0000', 'parent' => ['key' => 'ABC-3']]];
     $worklog = ['timeSpentSeconds' => 3600, 'startDateTimeUtc' => '2026-11-18T08:00:00Z', 'description' => '', 'updatedAt' => '2026-11-18T12:00:00Z', 'author' => ['accountId' => 'acc-1']];
     MockClient::global([
@@ -450,7 +453,11 @@ it('books a worklog on a mirrored issue on the project of the original, also whe
             [...$worklog, 'tempoWorklogId' => 70010, 'issue' => ['id' => 6001]],
         ]]),
         GetDeletedWorklogsRequest::class => MockResponse::make(['metadata' => ['count' => 0], 'results' => []]),
-        GetIssuesRequest::class => fn (PendingRequest $request) => MockResponse::make(['issues' => [$request->query()->get('jql') === 'key = "5001"' ? $mirror : $sameKey]]),
+        GetIssuesRequest::class => fn (PendingRequest $request) => MockResponse::make(['issues' => match ($request->query()->get('jql')) {
+            'key = "5001"' => [$mirror],
+            'key in ("PIO-7")' => [$mirror],
+            default => [$sameKey],
+        }]),
         GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
     ]);
 
@@ -458,6 +465,9 @@ it('books a worklog on a mirrored issue on the project of the original, also whe
     $this->artisan('tempo:sync-worklogs')->assertSuccessful();
 
     // Then
-    expect(Entry::query()->where('external_id', '70009')->sole()->budget_id)->toBe($originalBudget->id)
+    $mirrored = Entry::query()->where('external_id', '70009')->sole();
+    expect($mirrored->ticket_number)->toBe('ABC-12')
+        ->and($mirrored->ticket_title)->toBe('Fix login')
+        ->and($mirrored->budget_id)->toBe($originalBudget->id)
         ->and(Entry::query()->where('external_id', '70010')->sole()->budget_id)->toBe($epicBudget->id);
 });

@@ -53,7 +53,10 @@ final class WorklogImporter
         $jiraIssues = $worklogs->pluck('issueId')->unique()
             ->mapWithKeys(fn (string $issueId): array => [$issueId => $tickets->fetchTicketByKey($issueId)])
             ->filter();
-        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $tempo));
+        $backboneProjectKeys = $this->jiraDirectory->backboneProjectKeys($jira);
+        $backboneIssueKeys = $jiraIssues->filter(fn (Ticket $ticket): bool => in_array($this->projectKey($ticket), $backboneProjectKeys, true))->pluck('number');
+        $remoteIssueKeys = $backboneIssueKeys->isEmpty() ? collect() : $this->jiraDirectory->remoteIssueKeys($jira, $backboneIssueKeys);
+        $issues = $jiraIssues->map(fn (Ticket $ticket) => $this->resolveMirroredIssue($ticket, $remoteIssueKeys->get($ticket->number)));
         $epicKeys = $this->findEpicKeys($jira, $jiraIssues, $issues);
         $users = $this->jiraDirectory->timaticUsers($jira, $worklogs->pluck('authorAccountId'));
         $unmappedAccountIds = [];
@@ -67,8 +70,9 @@ final class WorklogImporter
             foreach ($worklogs as $worklog) {
                 $issue = $issues->get($worklog->issueId);
                 // A mirrored issue carries the key of its original, which the linked Jira may have as well
-                $epicKey = $issue === null || $issue !== $jiraIssues->get($worklog->issueId) ? null : $epicKeys->get($issue->number);
-                $mapping = $issue === null ? null : $this->findBudgetMapping($issue, $epicKey, $jira);
+                $isMirrored = $issue !== null && $issue !== $jiraIssues->get($worklog->issueId);
+                $epicKey = $issue === null || $isMirrored ? null : $epicKeys->get($issue->number);
+                $mapping = $issue === null ? null : $this->findBudgetMapping($issue, $epicKey, $jira, $isMirrored);
                 $user = $users->get($worklog->authorAccountId);
 
                 if ($issue === null || $mapping === null || $user === null) {
@@ -170,10 +174,10 @@ final class WorklogImporter
     }
 
     /**
-     * The mapping of the issue's epic, otherwise the mapping of its project,
-     * preferring the linked Jira instance when the project key exists in several instances.
+     * The mapping of the issue's epic, otherwise the mapping of its project. When the project key exists in several
+     * instances, the linked Jira instance comes first, and for a mirrored issue the instance of the original.
      */
-    private function findBudgetMapping(Ticket $issue, ?string $epicKey, Integration $jira): EpicMapping|ProjectMapping|null
+    private function findBudgetMapping(Ticket $issue, ?string $epicKey, Integration $jira, bool $isMirrored): EpicMapping|ProjectMapping|null
     {
         $epicMapping = $epicKey === null ? null : EpicMapping::query()
             ->where('integration_id', $jira->id)
@@ -186,7 +190,7 @@ final class WorklogImporter
             ->where('project_key', $this->projectKey($issue))
             ->whereNotNull('customer_id')
             ->whereNotNull('budget_id')
-            ->orderByRaw('integration_id = ? desc', [$jira->id])
+            ->orderByRaw('integration_id = ? '.($isMirrored ? 'asc' : 'desc'), [$jira->id])
             ->first();
     }
 
@@ -235,31 +239,22 @@ final class WorklogImporter
         });
     }
 
-    /**
-     * Issues mirrored from another Jira instance start with the original issue key, e.g. "ABC-12 Fix login".
-     * Time on such a copy counts for the original issue.
-     */
-    private function resolveMirroredIssue(Ticket $issue, Integration $tempo): Ticket
+    /** Time on a copy in a Backbone project counts for its original issue in the other Jira instance */
+    private function resolveMirroredIssue(Ticket $issue, ?string $remoteIssueKey): Ticket
     {
-        $mirroredIssuePrefixes = ($tempo->config['mirrored_issues_enabled'] ?? false) ? ($tempo->config['mirrored_issue_prefixes'] ?? []) : [];
-
-        if ($mirroredIssuePrefixes === []) {
+        if ($remoteIssueKey === null) {
             return $issue;
         }
 
-        $prefixes = implode('|', array_map(fn (string $prefix) => preg_quote($prefix, '/'), $mirroredIssuePrefixes));
+        $originalKey = strtoupper($remoteIssueKey);
 
-        if (preg_match('/^((?:'.$prefixes.')-\d+)\b[\s:\-]*(.*)$/i', $issue->title, $matches) !== 1) {
-            return $issue;
-        }
-
-        $key = strtoupper($matches[1]);
-        $title = trim($matches[2]);
+        // Copies of some projects repeat the original key in their title, e.g. "ABC-12 Fix login"
+        $title = trim((string) preg_replace('/^'.preg_quote($originalKey, '/').'\b[\s:\-]*/i', '', $issue->title));
 
         return new Ticket(
             type: $issue->type,
-            id: $key,
-            number: $key,
+            id: $originalKey,
+            number: $originalKey,
             title: $title !== '' ? $title : $issue->title,
             created_at: $issue->created_at,
             closed_at: $issue->closed_at,

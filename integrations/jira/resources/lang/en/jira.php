@@ -42,6 +42,8 @@ return [
         'action_confirm_site' => 'Confirm',
         'callout_select_site_title' => 'Select Jira environment',
         'callout_select_site_description' => 'Multiple Jira environments found. Select the correct one below.',
+        'field_backbone_projects' => 'Projects mirrored by Backbone',
+        'field_backbone_projects_helper' => 'Copies that Backbone Issue Sync mirrors from another Jira instance. Timatic hides these projects in the ticket list and records their time on the original issue; entries on the original are pushed to Tempo on the copy.',
         'field_select_site' => 'Jira environment',
         'notification_connected' => 'Connected to Jira.',
         'notification_select_site_required' => 'Please select a Jira environment.',

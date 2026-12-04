@@ -42,20 +42,46 @@ final class JiraDirectory
     }
 
     /**
-     * The copy of an issue mirrored from another Jira instance carries the original key at the start of its title,
-     * e.g. "ABC-12 Fix login".
+     * Projects whose issues are copies that Backbone Issue Sync mirrors from another Jira instance, where the original is leading
+     *
+     * @return array<int, string>
      */
+    public function backboneProjectKeys(Integration $jira): array
+    {
+        return $jira->config['backbone_project_keys'] ?? [];
+    }
+
+    /** The copy of an issue that Backbone Issue Sync mirrors from another Jira instance */
     public function findMirroredIssueId(Integration $jira, string $originalKey): ?int
     {
         $originalKey = strtoupper($originalKey);
+        $projects = collect($this->backboneProjectKeys($jira))->map(fn (string $key): string => '"'.$key.'"')->implode(', ');
 
-        return Cache::rememberForever("jira.mirrored_issue_id.{$jira->id}.{$originalKey}", function () use ($jira, $originalKey): ?int {
-            /** @var array<int, JiraIssue> $issues */
-            $issues = $this->connector($jira)->send(new GetIssuesRequest('summary ~ "\"'.$originalKey.'\""'))->dto();
-            $copy = collect($issues)->first(fn (JiraIssue $issue): bool => preg_match('/^'.preg_quote($originalKey, '/').'\b/i', $issue->summary) === 1);
+        $cacheKey = "jira.backbone_copy_id.{$jira->id}.{$originalKey}";
+        $cachedId = Cache::get($cacheKey);
 
-            return $copy?->id === null ? null : (int) $copy->id;
-        });
+        if ($cachedId !== null) {
+            return $cachedId === 0 ? null : $cachedId;
+        }
+
+        /** @var array<int, JiraIssue> $issues */
+        $issues = $this->connector($jira)->send(new GetIssuesRequest('issue.property[k15t.backbone.syncinfo].remoteIssueKey = "'.$originalKey.'" AND project in ('.$projects.')'))->dto();
+        $id = isset($issues[0]->id) ? (int) $issues[0]->id : null;
+        // A copy only appears once Backbone has synced the original, so a miss is remembered for a while only
+        Cache::put($cacheKey, $id ?? 0, $id === null ? now()->addHour() : null);
+
+        return $id;
+    }
+
+    /**
+     * @param  Collection<int, string>  $issueKeys
+     * @return Collection<string, non-falsy-string> the key of the counterpart in another Jira instance per issue key, without the issues Backbone Issue Sync does not mirror
+     */
+    public function remoteIssueKeys(Integration $jira, Collection $issueKeys): Collection
+    {
+        return $this->issuesByKey($jira, $issueKeys)
+            ->map(fn (JiraIssue $issue): ?string => $issue->remoteIssueKey)
+            ->filter();
     }
 
     /**
