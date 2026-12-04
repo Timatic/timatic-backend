@@ -65,7 +65,7 @@ Ask user:
 
 ### 3. Config file *(OAuth only)*
 
-Only needed for OAuth integrations. See `.claude/docs/integration-oauth.md` for config file setup and `mergeConfigFrom` instructions.
+Only needed for OAuth integrations. See `docs/integration-oauth.md` for config file setup and `mergeConfigFrom` instructions.
 
 **Simple API auth** — no config file needed. All user-supplied values (base URL, credentials, etc.) are stored in `Integration.config` and read in `ServiceProvider::register()` when binding `ApiCredentials`.
 
