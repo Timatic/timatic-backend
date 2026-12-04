@@ -18,4 +18,8 @@ return [
         'action_save' => 'Opslaan',
         'notification_saved' => 'Instellingen opgeslagen.',
     ],
+    'integration' => [
+        'label' => 'TOPdesk',
+        'instructions' => 'Melding- en wijzigingsnummers zoals `I 2601 001` worden herkend in je agenda-afspraken, browseractiviteit, commits en pull requests, aan de hand van de prefixen in de TOPdesk-instellingen. Een suggestie die zo\'n nummer noemt krijgt de klant van de TOPdesk-vestiging.',
+    ],
 ];

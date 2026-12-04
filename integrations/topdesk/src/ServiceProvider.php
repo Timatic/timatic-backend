@@ -3,6 +3,7 @@
 namespace Timatic\Topdesk;
 
 use App\Integrations\IntegrationTypeRegistry;
+use App\Integrations\Suggestions\SuggestionProviderRegistry;
 use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Models\Integration;
 use Illuminate\Contracts\Foundation\Application;
@@ -47,9 +48,10 @@ class ServiceProvider extends BaseServiceProvider
         });
     }
 
-    public function boot(TicketProviderRegistry $ticketProviders): void
+    public function boot(TicketProviderRegistry $ticketProviders, SuggestionProviderRegistry $suggestionProviders): void
     {
         $ticketProviders->register(self::INTEGRATION_TYPE, TicketProvider::class);
+        $suggestionProviders->register(self::INTEGRATION_TYPE, SuggestionProvider::class);
         $this->publishes([__DIR__.'/../resources/icons/topdesk.svg' => public_path('icons/topdesk.svg')], 'source-icons');
 
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');

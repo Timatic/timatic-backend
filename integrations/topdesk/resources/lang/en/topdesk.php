@@ -18,4 +18,8 @@ return [
         'action_save' => 'Save',
         'notification_saved' => 'Settings saved.',
     ],
+    'integration' => [
+        'label' => 'TOPdesk',
+        'instructions' => 'Incident and change numbers like `I 2601 001` are recognised in your calendar events, browser activity, commits and pull requests, using the prefixes set in the TOPdesk settings. A suggestion that mentions one gets the customer of the TOPdesk branch.',
+    ],
 ];
