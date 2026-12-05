@@ -39,9 +39,17 @@ test('rebuilding a day projects activities and suggestions from its events', fun
         ->and($event->fresh()->activities->pluck('id')->all())->toBe([$activity->id]);
 });
 
-test('rebuilding replaces the previous activities and force-deletes open suggestions of the day', function () {
+test('rebuilding replaces the previous activities, keeps the id of a suggestion projected again and force-deletes the other open suggestions', function () {
     Illuminate\Support\Facades\Event::fake([EventCreated::class]);
     $user = User::factory()->create();
+    $projectedAgain = EntrySuggestion::factory()->create([
+        'user_id' => $user->id,
+        'date' => '2026-07-16',
+        'customer_id' => 'customerX',
+        'budget_id' => null,
+        'ticket_number' => 'TIC-1',
+        'is_internal' => null,
+    ]);
     $staleSuggestion = EntrySuggestion::factory()->create([
         'user_id' => $user->id,
         'date' => '2026-07-16',
@@ -65,8 +73,8 @@ test('rebuilding replaces the previous activities and force-deletes open suggest
 
     expect(Activity::query()->whereKey($staleActivity->id)->exists())->toBeFalse()
         ->and(EntrySuggestion::withTrashed()->whereKey($staleSuggestion->id)->exists())->toBeFalse()
-        ->and(EntrySuggestion::count())->toBe(1)
-        ->and(Activity::count())->toBe(1);
+        ->and(EntrySuggestion::sole()->id)->toBe($projectedAgain->id)
+        ->and(Activity::sole()->entry_suggestion_id)->toBe($projectedAgain->id);
 });
 
 test('a dismissed suggestion suppresses its group but the activity is still saved', function () {
