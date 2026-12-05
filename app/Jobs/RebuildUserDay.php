@@ -59,7 +59,8 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
         $suggestions = $suggestionProjector->project($activities, $dismissedSuggestions, $day);
 
         $db->transaction(function () use ($activities, $suggestions, $day) {
-            $this->deleteProjectedState($day);
+            $suggestions = $this->keepIdsOfOpenSuggestions($suggestions, $day);
+            $this->deleteProjectedState($day, $suggestions);
             $this->saveProjectedState($activities, $suggestions);
         });
     }
@@ -91,13 +92,49 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
             ->toBase();
     }
 
-    private function deleteProjectedState(CarbonInterface $day): void
+    /**
+     * An open suggestion projected again keeps its id, so a client that loaded it can still book it.
+     * Suggestions sharing a key are paired in projection order.
+     *
+     * @param  Collection<int, EntrySuggestion>  $suggestions
+     * @return Collection<int, EntrySuggestion>
+     */
+    private function keepIdsOfOpenSuggestions(Collection $suggestions, CarbonInterface $day): Collection
+    {
+        $openSuggestions = EntrySuggestion::query()
+            ->where('user_id', $this->userId)
+            ->where('date', $day->toDateString())
+            ->whereDoesntHave('entry')
+            ->orderBy('id')
+            ->get();
+
+        return $suggestions->map(function (EntrySuggestion $suggestion) use ($openSuggestions) {
+            $index = $openSuggestions->search(fn (EntrySuggestion $open) => $open->hasSameKeyAs($suggestion));
+
+            if ($index === false) {
+                return $suggestion;
+            }
+
+            /** @var EntrySuggestion $openSuggestion */
+            $openSuggestion = $openSuggestions->pull($index);
+
+            return $openSuggestion
+                ->forceFill($suggestion->getAttributes())
+                ->setRelation('activities', $suggestion->activities);
+        });
+    }
+
+    /**
+     * @param  Collection<int, EntrySuggestion>  $keptSuggestions
+     */
+    private function deleteProjectedState(CarbonInterface $day, Collection $keptSuggestions): void
     {
         EntrySuggestion::query()
             ->where('user_id', $this->userId)
             ->where('date', $day->toDateString())
             ->whereDoesntHave('entry')
             ->whereNull('deleted_at')
+            ->whereKeyNot($keptSuggestions->pluck('id')->filter()->all())
             ->forceDelete();
 
         Activity::query()

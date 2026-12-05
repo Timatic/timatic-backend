@@ -84,6 +84,14 @@ class EntrySuggestion extends Model
         $this->ticket_type ??= $activity->ticket_type;
     }
 
+    public function hasSameKeyAs(EntrySuggestion $other): bool
+    {
+        return $this->customer_id === $other->customer_id
+            && $this->budget_id === $other->budget_id
+            && $this->ticket_number === $other->ticket_number
+            && $this->is_internal === $other->is_internal;
+    }
+
     /**
      * Overlapping activities are counted once, so their intervals are merged before summing.
      */
