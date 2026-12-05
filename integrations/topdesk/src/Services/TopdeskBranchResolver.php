@@ -23,7 +23,7 @@ final class TopdeskBranchResolver
 
         return Cache::remember($this->branchIdKey($customer->external_id), now()->endOfDay(), function () use ($customer): ?string {
             $branch = $this->connector->send(
-                new GetBranchesRequest("archived==false;{$this->branchMatchField}=={$customer->external_id}", $this->branchMatchField)
+                new GetBranchesRequest('archived==false;'.$this->branchMatchField.'=='.FiqlBuilder::quote($customer->external_id), $this->branchMatchField)
             )->dto();
 
             if ($branch === null) {
@@ -43,7 +43,7 @@ final class TopdeskBranchResolver
         }
 
         $externalId = Cache::remember($this->externalIdKey($branchId), now()->endOfDay(), function () use ($branchId): ?string {
-            $branch = $this->connector->send(new GetBranchesRequest("id=={$branchId}", $this->branchMatchField))->dto();
+            $branch = $this->connector->send(new GetBranchesRequest('id=='.FiqlBuilder::quote($branchId), $this->branchMatchField))->dto();
 
             if ($branch?->matchValue === null) {
                 return null;

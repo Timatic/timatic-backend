@@ -15,20 +15,26 @@ final class FiqlBuilder
         $parts = [];
 
         if ($branchId !== null) {
-            $parts[] = $branchField.'=='.$branchId;
+            $parts[] = $branchField.'=='.self::quote($branchId);
         } elseif ($search === null || $search === '') {
             return null;
         }
 
         if ($search !== null && $search !== '') {
             $parts[] = preg_match('/^'.$keyPattern.'$/i', $search)
-                ? 'number=='.$search
-                : 'briefDescription=contains='.$search;
+                ? 'number=='.self::quote($search)
+                : 'briefDescription=contains='.self::quote($search);
         } else {
             $since = now()->subWeeks(self::RECENT_WEEKS)->toIso8601String();
             $parts[] = "modificationDate=gt='{$since}'";
         }
 
         return implode(';', $parts);
+    }
+
+    // Spaces and reserved characters such as , (OR) and ; (AND) are only literal inside quotes
+    public static function quote(string $value): string
+    {
+        return '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], $value).'"';
     }
 }
