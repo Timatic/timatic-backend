@@ -5,11 +5,8 @@ namespace Timatic\Topdesk;
 use App\Integrations\IntegrationTypeRegistry;
 use App\Integrations\Suggestions\SuggestionProviderRegistry;
 use App\Integrations\Tickets\TicketProviderRegistry;
-use App\Models\Integration;
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 use Timatic\Topdesk\Filament\Pages\SettingsPage;
-use Timatic\Topdesk\Services\TopdeskBranchResolver;
 
 class ServiceProvider extends BaseServiceProvider
 {
@@ -19,32 +16,10 @@ class ServiceProvider extends BaseServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(ApiCredentials::class, function (): ApiCredentials {
-            $integration = Integration::where('type', self::INTEGRATION_TYPE)->first();
-
-            return new ApiCredentials(
-                baseUrl: $integration?->config['base_url'] ?? '',
-                username: $integration?->config['username'] ?? '',
-                apiToken: $integration?->config['api_token'] ?? '',
-            );
-        });
-
-        $this->app->bind(TopdeskBranchResolver::class, function (Application $app): TopdeskBranchResolver {
-            $integration = Integration::where('type', self::INTEGRATION_TYPE)->first();
-
-            return new TopdeskBranchResolver(
-                connector: $app->make(Connector::class),
-                integrationId: $integration !== null ? $integration->id : '',
-                branchMatchField: $integration?->config['branch_match_field'] ?? 'clientReferenceNumber',
-            );
-        });
-
         $this->callAfterResolving(IntegrationTypeRegistry::class, function (IntegrationTypeRegistry $types): void {
             $types->register(self::INTEGRATION_TYPE, [
                 'topdesk.settings' => SettingsPage::class,
-            ])->landingPage(function (Integration $integration): string {
-                return SettingsPage::class;
-            });
+            ]);
         });
     }
 

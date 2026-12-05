@@ -34,7 +34,6 @@ class GetIncidentByNumberRequest extends Request
             creationDate: CarbonImmutable::parse($data['creationDate']),
             closedDate: isset($data['closedDate']) ? CarbonImmutable::parse($data['closedDate']) : null,
             callerBranchId: $data['callerBranch']['id'] ?? null,
-            callerBranchClientReferenceNumber: $data['callerBranch']['clientReferenceNumber'] ?? null,
         );
     }
 }

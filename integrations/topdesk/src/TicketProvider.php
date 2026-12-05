@@ -39,9 +39,19 @@ final class TicketProvider implements TicketProviderInterface
     /** @param array<string, mixed> $config */
     public static function fromConfig(array $config): static
     {
+        $connector = new Connector(new ApiCredentials(
+            baseUrl: $config['base_url'] ?? '',
+            username: $config['username'] ?? '',
+            apiToken: $config['api_token'] ?? '',
+        ));
+
         return new self(
-            connector: app(Connector::class),
-            branchResolver: app(TopdeskBranchResolver::class),
+            connector: $connector,
+            branchResolver: new TopdeskBranchResolver(
+                connector: $connector,
+                integrationId: $config['integration_id'] ?? '',
+                branchMatchField: $config['branch_match_field'] ?? 'clientReferenceNumber',
+            ),
             baseUrl: $config['base_url'] ?? '',
         );
     }
@@ -178,7 +188,7 @@ final class TicketProvider implements TicketProviderInterface
     /** @param Collection<int, TicketAction>|null $actions */
     private function mapIncident(TopdeskIncident $incident, ?Collection $actions = null): Ticket
     {
-        $customer = Customer::where('external_id', $incident->callerBranchClientReferenceNumber)->first();
+        $customer = $this->branchResolver->customerForBranchId($incident->callerBranchId);
 
         return $this->toTicket('incident', $incident->id, $incident->number, $incident->briefDescription, $incident->creationDate, $incident->closedDate, $actions)
             ->withMapping($customer?->id, null);

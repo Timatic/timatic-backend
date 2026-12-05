@@ -13,6 +13,5 @@ final readonly class TopdeskIncident
         public CarbonImmutable $creationDate,
         public ?CarbonImmutable $closedDate,
         public ?string $callerBranchId,
-        public ?string $callerBranchClientReferenceNumber,
     ) {}
 }
