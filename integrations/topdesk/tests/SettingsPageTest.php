@@ -23,6 +23,8 @@ it('saves the integration title', function () {
             'base_url' => 'https://acme.topdesk.net',
             'username' => 'u',
             'api_token' => 't',
+            'incident_prefix' => 'M',
+            'change_prefix' => 'W',
         ])
         ->callAction('save');
 

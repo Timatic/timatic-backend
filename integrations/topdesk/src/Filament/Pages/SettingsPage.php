@@ -43,8 +43,8 @@ class SettingsPage extends Page
             'base_url' => $config['base_url'] ?? null,
             'username' => $config['username'] ?? null,
             'branch_match_field' => $config['branch_match_field'] ?? 'clientReferenceNumber',
-            'incident_prefix' => $config['incident_prefix'] ?? 'I',
-            'change_prefix' => $config['change_prefix'] ?? 'C',
+            'incident_prefix' => $config['incident_prefix'] ?? null,
+            'change_prefix' => $config['change_prefix'] ?? null,
         ]);
     }
 
