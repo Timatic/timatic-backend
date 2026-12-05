@@ -2,6 +2,7 @@
 
 namespace Timatic\Topdesk\Requests;
 
+use Carbon\CarbonImmutable;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
@@ -33,7 +34,14 @@ class GetChangesRequest extends Request
     public function createDtoFromResponse(Response $response): array
     {
         return array_map(
-            fn (array $change): TopdeskChange => TopdeskChange::fromArray($change),
+            fn (array $change): TopdeskChange => new TopdeskChange(
+                id: $change['id'],
+                number: $change['number'],
+                briefDescription: $change['briefDescription'] ?? '',
+                creationDate: CarbonImmutable::parse($change['creationDate']),
+                closedDate: isset($change['simple']['closedDate']) ? CarbonImmutable::parse($change['simple']['closedDate']) : null,
+                branchId: $change['branch']['id'] ?? null,
+            ),
             $response->json('results') ?? [],
         );
     }

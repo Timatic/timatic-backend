@@ -2,6 +2,7 @@
 
 namespace Timatic\Topdesk\Requests;
 
+use Carbon\CarbonImmutable;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
@@ -26,6 +27,13 @@ class GetChangeByNumberRequest extends Request
             return null;
         }
 
-        return TopdeskChange::fromArray($data);
+        return new TopdeskChange(
+            id: $data['id'],
+            number: $data['number'],
+            briefDescription: $data['briefDescription'] ?? '',
+            creationDate: CarbonImmutable::parse($data['creationDate']),
+            closedDate: isset($data['simple']['closedDate']) ? CarbonImmutable::parse($data['simple']['closedDate']) : null,
+            branchId: $data['branch']['id'] ?? null,
+        );
     }
 }
