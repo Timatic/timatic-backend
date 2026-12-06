@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "54753c0686474eedac6f20d40bd44eb4",
+    "content-hash": "5aa48c1781f5a79260812cd400e6154f",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -11410,6 +11410,36 @@
                 }
             },
             "description": "Tempo Timesheets integration for Timatic",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
+            "name": "timatic/topdesk-integration",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "integrations/topdesk",
+                "reference": "e5302cb27a6bd905c699105cd2cce980f1e2a66b"
+            },
+            "require": {
+                "php": "^8.4",
+                "saloonphp/saloon": "^4.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Timatic\\Topdesk\\ServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Timatic\\Topdesk\\": "src/"
+                }
+            },
+            "description": "TOPdesk ticket provider integration for Timatic",
             "transport-options": {
                 "relative": true
             }

@@ -30,7 +30,8 @@ uses(TestCase::class, RefreshDatabase::class)
         '../integrations/nmbrs/tests',
         '../integrations/exact-globe/tests',
         '../integrations/claude-code/tests',
-        '../integrations/rework/tests'
+        '../integrations/rework/tests',
+        '../integrations/topdesk/tests'
     );
 
 /*
