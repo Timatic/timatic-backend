@@ -39,7 +39,7 @@ test('rebuilding a day projects activities and suggestions from its events', fun
         ->and($event->fresh()->activities->pluck('id')->all())->toBe([$activity->id]);
 });
 
-test('rebuilding replaces the previous activities, keeps the id of a suggestion projected again and force-deletes the other open suggestions', function () {
+test('rebuilding keeps the id of an activity with the same events and of a suggestion projected again, and deletes the other open ones', function () {
     Illuminate\Support\Facades\Event::fake([EventCreated::class]);
     $user = User::factory()->create();
     $projectedAgain = EntrySuggestion::factory()->create([
@@ -60,7 +60,7 @@ test('rebuilding replaces the previous activities, keeps the id of a suggestion 
         'started_at' => Carbon::parse('2026-07-16 08:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 08:30', 'Europe/Amsterdam'),
     ]);
-    Event::factory()->create([
+    $event = Event::factory()->create([
         'user_id' => $user->id,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
@@ -68,13 +68,23 @@ test('rebuilding replaces the previous activities, keeps the id of a suggestion 
         'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
     ]);
+    $activityWithSameEvents = Activity::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => $projectedAgain->id,
+        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 09:15', 'Europe/Amsterdam'),
+    ]);
+    $activityWithSameEvents->events()->attach($event);
 
     RebuildUserDay::dispatchSync($user->id, '2026-07-16');
 
+    $activity = Activity::sole();
     expect(Activity::query()->whereKey($staleActivity->id)->exists())->toBeFalse()
         ->and(EntrySuggestion::withTrashed()->whereKey($staleSuggestion->id)->exists())->toBeFalse()
         ->and(EntrySuggestion::sole()->id)->toBe($projectedAgain->id)
-        ->and(Activity::sole()->entry_suggestion_id)->toBe($projectedAgain->id);
+        ->and($activity->id)->toBe($activityWithSameEvents->id)
+        ->and($activity->ended_at->toDateTimeString())->toBe('2026-07-16 09:30:00')
+        ->and($activity->entry_suggestion_id)->toBe($projectedAgain->id);
 });
 
 test('a dismissed suggestion suppresses its group but the activity is still saved', function () {
@@ -105,7 +115,7 @@ test('a dismissed suggestion suppresses its group but the activity is still save
         ->and(Activity::sole()->entry_suggestion_id)->toBeNull();
 });
 
-test('an entry blocks its period and entry-backed suggestions survive the rebuild', function () {
+test('an entry blocks its period and entry-backed suggestions and their activities survive the rebuild', function () {
     Illuminate\Support\Facades\Event::fake([EventCreated::class]);
     $user = User::factory()->create();
     $customer = Customer::factory()->create();
@@ -120,6 +130,12 @@ test('an entry blocks its period and entry-backed suggestions survive the rebuil
         'started_at' => Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam'),
     ]);
+    $acceptedActivity = Activity::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => $acceptedSuggestion->id,
+        'started_at' => Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam'),
+    ]);
     Event::factory()->create([
         'user_id' => $user->id,
         'customer_id' => $customer->id,
@@ -131,10 +147,11 @@ test('an entry blocks its period and entry-backed suggestions survive the rebuil
 
     RebuildUserDay::dispatchSync($user->id, '2026-07-16');
 
-    $activity = Activity::sole();
+    $activity = Activity::query()->whereKeyNot($acceptedActivity->id)->sole();
     expect($activity->started_at->toDateTimeString())->toBe('2026-07-16 09:30:00')
         ->and($activity->ended_at->toDateTimeString())->toBe('2026-07-16 10:00:00')
-        ->and(EntrySuggestion::query()->whereKey($acceptedSuggestion->id)->exists())->toBeTrue();
+        ->and(EntrySuggestion::query()->whereKey($acceptedSuggestion->id)->exists())->toBeTrue()
+        ->and(Activity::query()->whereKey($acceptedActivity->id)->exists())->toBeTrue();
 });
 
 test('the unique id combines user and date', function () {

@@ -62,25 +62,26 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
             ->orderBy('id')
             ->get();
 
-        $activities = $activityProjector->project($events, $entries, $this->previousSequenceBookings($events));
-        $rebuiltSuggestions = $suggestionProjector->project($activities, $dismissedSuggestions, $day);
+        // Activities of an accepted suggestion stay: the entry blocks their period, so they are never rebuilt
+        $existingActivities = Activity::query()
+            ->with('events:id')
+            ->whereDoesntHave('entrySuggestion', fn ($query) => $query->withTrashed()->has('entry'))
+            ->where('user_id', $this->userId)
+            ->where('ended_at', '>=', $day)
+            ->where('ended_at', '<', $day->copy()->addDay())
+            ->orderBy('started_at')
+            ->get();
 
-        $db->transaction(function () use ($activities, $rebuiltSuggestions, $existingSuggestions, $day) {
-            $this->replaceActivities($activities, $day);
+        $rebuiltActivities = $activityProjector->project($events, $entries, $this->previousSequenceBookings($events));
+        $rebuiltSuggestions = $suggestionProjector->project($rebuiltActivities, $dismissedSuggestions, $day);
 
-            // A similar existing suggestion keeps its id, so a client that loaded it can still book it
-            foreach ($rebuiltSuggestions as $rebuiltSuggestion) {
-                $similarIndex = $existingSuggestions->search(fn (EntrySuggestion $existing) => $existing->isSimilarTo($rebuiltSuggestion));
+        $db->transaction(function () use ($rebuiltActivities, $existingActivities, $rebuiltSuggestions, $existingSuggestions) {
+            $this->reuseActivitiesWithSameEvents($rebuiltActivities, $existingActivities);
+            $this->saveSuggestions($rebuiltSuggestions, $existingSuggestions);
+            $this->saveActivities($rebuiltActivities);
 
-                if ($similarIndex === false) {
-                    $this->insertSuggestion($rebuiltSuggestion);
-                } else {
-                    /** @var EntrySuggestion $existingSuggestion */
-                    $existingSuggestion = $existingSuggestions->pull($similarIndex);
-                    $this->updateSuggestion($existingSuggestion, $rebuiltSuggestion);
-                }
-            }
-
+            // What is left of the existing state has no rebuilt counterpart
+            Activity::query()->whereKey($existingActivities->modelKeys())->delete();
             EntrySuggestion::query()->whereKey($existingSuggestions->modelKeys())->forceDelete();
         });
     }
@@ -113,35 +114,81 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
     }
 
     /**
+     * Takes every reused activity out of $existingActivities.
+     *
+     * @param  Collection<int, Activity>  $rebuiltActivities
+     * @param  Collection<int, Activity>  $existingActivities
+     */
+    private function reuseActivitiesWithSameEvents(Collection $rebuiltActivities, Collection $existingActivities): void
+    {
+        foreach ($rebuiltActivities->sortBy('started_at') as $rebuiltActivity) {
+            $sameIndex = $existingActivities->search(fn (Activity $existing) => $this->hasSameEvents($existing, $rebuiltActivity));
+
+            if ($sameIndex !== false) {
+                /** @var Activity $existingActivity */
+                $existingActivity = $existingActivities->pull($sameIndex);
+                $this->takeOverRow($rebuiltActivity, $existingActivity);
+            }
+
+            $rebuiltActivity->entry_suggestion_id = null;
+        }
+    }
+
+    /**
+     * A similar existing suggestion keeps its id, so a client that loaded it can still book it.
+     * Takes every reused suggestion out of $existingSuggestions.
+     *
+     * @param  Collection<int, EntrySuggestion>  $rebuiltSuggestions
+     * @param  Collection<int, EntrySuggestion>  $existingSuggestions
+     */
+    private function saveSuggestions(Collection $rebuiltSuggestions, Collection $existingSuggestions): void
+    {
+        foreach ($rebuiltSuggestions as $rebuiltSuggestion) {
+            $similarIndex = $existingSuggestions->search(fn (EntrySuggestion $existing) => $existing->isSimilarTo($rebuiltSuggestion));
+
+            if ($similarIndex === false) {
+                $rebuiltSuggestion->save();
+                $savedSuggestion = $rebuiltSuggestion;
+            } else {
+                /** @var EntrySuggestion $savedSuggestion */
+                $savedSuggestion = $existingSuggestions->pull($similarIndex);
+                $savedSuggestion->forceFill($rebuiltSuggestion->getAttributes())->save();
+            }
+
+            $rebuiltSuggestion->activities->each(fn (Activity $activity) => $activity->entry_suggestion_id = $savedSuggestion->id);
+        }
+    }
+
+    /**
+     * save() only writes changed columns, so an unchanged activity costs no write.
+     *
      * @param  Collection<int, Activity>  $activities
      */
-    private function replaceActivities(Collection $activities, CarbonInterface $day): void
+    private function saveActivities(Collection $activities): void
     {
-        Activity::query()
-            ->where('user_id', $this->userId)
-            ->where('ended_at', '>=', $day)
-            ->where('ended_at', '<', $day->copy()->addDay())
-            ->delete();
-
         $activities->each(function (Activity $activity) {
             $activity->save();
-            $activity->events()->sync($activity->events->pluck('id'));
+
+            if ($activity->wasRecentlyCreated) {
+                $activity->events()->sync($activity->events->pluck('id'));
+            }
         });
     }
 
-    private function insertSuggestion(EntrySuggestion $rebuiltSuggestion): void
+    private function hasSameEvents(Activity $existing, Activity $rebuilt): bool
     {
-        $rebuiltSuggestion->save();
-
-        Activity::query()->whereKey($rebuiltSuggestion->activities->pluck('id'))
-            ->update(['entry_suggestion_id' => $rebuiltSuggestion->id]);
+        return $existing->events->pluck('id')->sort()->values()->all() === $rebuilt->events->pluck('id')->sort()->values()->all();
     }
 
-    private function updateSuggestion(EntrySuggestion $existingSuggestion, EntrySuggestion $rebuiltSuggestion): void
+    /**
+     * The rebuilt activity becomes an update of the existing row, so only what changed is written.
+     */
+    private function takeOverRow(Activity $rebuilt, Activity $existing): void
     {
-        $existingSuggestion->forceFill($rebuiltSuggestion->getAttributes())->save();
+        $rebuiltAttributes = $rebuilt->getAttributes();
 
-        Activity::query()->whereKey($rebuiltSuggestion->activities->pluck('id'))
-            ->update(['entry_suggestion_id' => $existingSuggestion->id]);
+        $rebuilt->setRawAttributes($existing->getAttributes(), sync: true);
+        $rebuilt->exists = true;
+        $rebuilt->forceFill($rebuiltAttributes);
     }
 }
