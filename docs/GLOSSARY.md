@@ -34,7 +34,8 @@ One definition per term. Pages in `docs/` use these words and nothing else for t
 - **Sequence**: the recurring thing an event is an occurrence of, identified by source plus external id (a recurring calendar meeting is the typical case).
 - **Activity**: one stretch of work on one customer (and ticket, when known) that one or more events of the same day support, from any source and of any event type. Projected from the day's events; never edited by hand.
 - **Suggestion**: a proposed entry for one user and one day, made of one or more activities that chain together. Accepting it creates an entry; dismissing it soft-deletes it.
-- **Dismissed suggestion**: a suggestion the user rejected. Its customer, budget, ticket and internal flag form a key; a rebuild projects no new suggestion with that key on that day.
+- **Similar suggestions**: suggestions with the same customer, budget, ticket and internal flag, whatever their activities or minutes.
+- **Dismissed suggestion**: a suggestion the user rejected. A rebuild projects no suggestion similar to it on that day.
 - **Unused suggestion**: an open suggestion of a past week that has no entry for the same ticket on its day. Users get a weekly reminder of these.
-- **Rebuild** (of a user-day): throwing away the activities and open suggestions of one user on one day and projecting them again from that day's events.
+- **Rebuild** (of a user-day): throwing away the activities and open suggestions of one user on one day and projecting them again from that day's events. An open suggestion that is projected again as a similar one keeps its id.
 - **Tracked domain**: a website (host plus optional path) mapped to a customer and optional budget, so the browser extension can label its focus events.
