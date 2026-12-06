@@ -94,7 +94,7 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
 
     /**
      * An open suggestion projected again keeps its id, so a client that loaded it can still book it.
-     * Suggestions sharing a key are paired in projection order.
+     * Similar suggestions are paired in projection order.
      *
      * @param  Collection<int, EntrySuggestion>  $suggestions
      * @return Collection<int, EntrySuggestion>
@@ -109,7 +109,7 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
             ->get();
 
         return $suggestions->map(function (EntrySuggestion $suggestion) use ($openSuggestions) {
-            $index = $openSuggestions->search(fn (EntrySuggestion $open) => $open->hasSameKeyAs($suggestion));
+            $index = $openSuggestions->search(fn (EntrySuggestion $open) => $open->isSimilarTo($suggestion));
 
             if ($index === false) {
                 return $suggestion;

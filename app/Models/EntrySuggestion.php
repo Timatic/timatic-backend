@@ -84,7 +84,7 @@ class EntrySuggestion extends Model
         $this->ticket_type ??= $activity->ticket_type;
     }
 
-    public function hasSameKeyAs(EntrySuggestion $other): bool
+    public function isSimilarTo(EntrySuggestion $other): bool
     {
         return $this->customer_id === $other->customer_id
             && $this->budget_id === $other->budget_id
