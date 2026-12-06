@@ -55,13 +55,33 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
             ->where('date', $day->toDateString())
             ->get();
 
-        $activities = $activityProjector->project($events, $entries, $this->previousSequenceBookings($events));
-        $suggestions = $suggestionProjector->project($activities, $dismissedSuggestions, $day);
+        $existingSuggestions = EntrySuggestion::query()
+            ->whereDoesntHave('entry')
+            ->where('user_id', $this->userId)
+            ->where('date', $day->toDateString())
+            ->orderBy('id')
+            ->get();
 
-        $db->transaction(function () use ($activities, $suggestions, $day) {
-            $suggestions = $this->keepIdsOfOpenSuggestions($suggestions, $day);
-            $this->deleteProjectedState($day, $suggestions);
-            $this->saveProjectedState($activities, $suggestions);
+        $activities = $activityProjector->project($events, $entries, $this->previousSequenceBookings($events));
+        $rebuiltSuggestions = $suggestionProjector->project($activities, $dismissedSuggestions, $day);
+
+        $db->transaction(function () use ($activities, $rebuiltSuggestions, $existingSuggestions, $day) {
+            $this->replaceActivities($activities, $day);
+
+            // A similar existing suggestion keeps its id, so a client that loaded it can still book it
+            foreach ($rebuiltSuggestions as $rebuiltSuggestion) {
+                $similarIndex = $existingSuggestions->search(fn (EntrySuggestion $existing) => $existing->isSimilarTo($rebuiltSuggestion));
+
+                if ($similarIndex === false) {
+                    $this->insertSuggestion($rebuiltSuggestion);
+                } else {
+                    /** @var EntrySuggestion $existingSuggestion */
+                    $existingSuggestion = $existingSuggestions->pull($similarIndex);
+                    $this->updateSuggestion($existingSuggestion, $rebuiltSuggestion);
+                }
+            }
+
+            EntrySuggestion::query()->whereKey($existingSuggestions->modelKeys())->forceDelete();
         });
     }
 
@@ -93,72 +113,35 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * An open suggestion projected again keeps its id, so a client that loaded it can still book it.
-     * Similar suggestions are paired in projection order.
-     *
-     * @param  Collection<int, EntrySuggestion>  $suggestions
-     * @return Collection<int, EntrySuggestion>
+     * @param  Collection<int, Activity>  $activities
      */
-    private function keepIdsOfOpenSuggestions(Collection $suggestions, CarbonInterface $day): Collection
+    private function replaceActivities(Collection $activities, CarbonInterface $day): void
     {
-        $openSuggestions = EntrySuggestion::query()
-            ->where('user_id', $this->userId)
-            ->where('date', $day->toDateString())
-            ->whereDoesntHave('entry')
-            ->orderBy('id')
-            ->get();
-
-        return $suggestions->map(function (EntrySuggestion $suggestion) use ($openSuggestions) {
-            $index = $openSuggestions->search(fn (EntrySuggestion $open) => $open->isSimilarTo($suggestion));
-
-            if ($index === false) {
-                return $suggestion;
-            }
-
-            /** @var EntrySuggestion $openSuggestion */
-            $openSuggestion = $openSuggestions->pull($index);
-
-            return $openSuggestion
-                ->forceFill($suggestion->getAttributes())
-                ->setRelation('activities', $suggestion->activities);
-        });
-    }
-
-    /**
-     * @param  Collection<int, EntrySuggestion>  $keptSuggestions
-     */
-    private function deleteProjectedState(CarbonInterface $day, Collection $keptSuggestions): void
-    {
-        EntrySuggestion::query()
-            ->where('user_id', $this->userId)
-            ->where('date', $day->toDateString())
-            ->whereDoesntHave('entry')
-            ->whereNull('deleted_at')
-            ->whereKeyNot($keptSuggestions->pluck('id')->filter()->all())
-            ->forceDelete();
-
         Activity::query()
             ->where('user_id', $this->userId)
             ->where('ended_at', '>=', $day)
             ->where('ended_at', '<', $day->copy()->addDay())
             ->delete();
-    }
 
-    /**
-     * @param  Collection<int, Activity>  $activities
-     * @param  Collection<int, EntrySuggestion>  $suggestions
-     */
-    private function saveProjectedState(Collection $activities, Collection $suggestions): void
-    {
         $activities->each(function (Activity $activity) {
             $activity->save();
             $activity->events()->sync($activity->events->pluck('id'));
         });
+    }
 
-        $suggestions->each(function (EntrySuggestion $suggestion) {
-            $suggestion->save();
-            Activity::whereKey($suggestion->activities->pluck('id'))
-                ->update(['entry_suggestion_id' => $suggestion->id]);
-        });
+    private function insertSuggestion(EntrySuggestion $rebuiltSuggestion): void
+    {
+        $rebuiltSuggestion->save();
+
+        Activity::query()->whereKey($rebuiltSuggestion->activities->pluck('id'))
+            ->update(['entry_suggestion_id' => $rebuiltSuggestion->id]);
+    }
+
+    private function updateSuggestion(EntrySuggestion $existingSuggestion, EntrySuggestion $rebuiltSuggestion): void
+    {
+        $existingSuggestion->forceFill($rebuiltSuggestion->getAttributes())->save();
+
+        Activity::query()->whereKey($rebuiltSuggestion->activities->pluck('id'))
+            ->update(['entry_suggestion_id' => $existingSuggestion->id]);
     }
 }
