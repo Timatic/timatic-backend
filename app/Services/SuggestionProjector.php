@@ -72,7 +72,8 @@ class SuggestionProjector
 
     /**
      * Walks the customer's activities in chronological order, adding each
-     * one to the preceding suggestion when it chains onto that suggestion.
+     * one to the day's suggestion of its ticket, or else to the preceding
+     * suggestion when it chains onto that suggestion.
      *
      * @param  Collection<int, Activity>  $activities
      * @return Collection<int, EntrySuggestion>
@@ -83,6 +84,18 @@ class SuggestionProjector
         $currentSuggestion = null;
 
         foreach ($activities->sortBy('started_at') as $activity) {
+            $suggestionOfTicket = $activity->ticket_number === null ? null : $suggestions->first(
+                fn (EntrySuggestion $suggestion) => $suggestion->ticket_number === $activity->ticket_number
+                    && $this->canChainOnto($activity, $suggestion)
+            );
+
+            if ($suggestionOfTicket !== null) {
+                $suggestionOfTicket->addActivity($activity);
+                $currentSuggestion = $suggestionOfTicket;
+
+                continue;
+            }
+
             if ($currentSuggestion !== null && $this->canChainOnto($activity, $currentSuggestion)) {
                 $currentSuggestion->addActivity($activity);
 
