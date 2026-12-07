@@ -32,7 +32,7 @@ function pushPayload(string $email, array $commits, bool $forced = false): array
                 ], $commits),
             ]],
         ],
-        'repository' => ['full_name' => 'workspace/repo'],
+        'repository' => ['full_name' => 'workspace/repo', 'links' => ['html' => ['href' => 'https://bitbucket.org/workspace/repo']]],
     ];
 }
 
@@ -63,7 +63,7 @@ it('creates a commit_created event for a new commit', function () {
 
     new ProcessWebhookJob($payload, $mapping, 'repo:push')->handle(app(TicketService::class));
 
-    expect(Event::where('event_type_id', 'commit_created')->sole()->meta_data)->toBe(['repository' => 'workspace/repo'])
+    expect(Event::where('event_type_id', 'commit_created')->sole()->meta_data)->toEqual(['repository' => 'workspace/repo', 'repositoryUrl' => 'https://bitbucket.org/workspace/repo', 'host' => 'bitbucket.org'])
         ->and(Event::where('event_type_id', 'rebase')->count())->toBe(0);
 });
 

@@ -150,7 +150,7 @@ class ProcessWebhookJob implements ShouldQueue
             'budget_id' => $budgetId,
             'title' => mb_substr($title, 0, 255),
             'description' => $description,
-            'meta_data' => isset($this->payload['repository']['full_name']) ? ['repository' => (string) $this->payload['repository']['full_name']] : null,
+            'meta_data' => $this->repositoryMetaData(),
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
             'started_at' => null,
@@ -167,6 +167,25 @@ class ProcessWebhookJob implements ShouldQueue
         }
 
         Event::create($attributes);
+    }
+
+    /**
+     * The host is kept apart from the url, so work can later be linked and grouped per host.
+     *
+     * @return ?array{repository: string, repositoryUrl?: string, host?: string}
+     */
+    private function repositoryMetaData(): ?array
+    {
+        $repository = (string) ($this->payload['repository']['full_name'] ?? '');
+        $url = $this->payload['repository']['links']['html']['href'] ?? null;
+
+        if ($repository === '') {
+            return null;
+        }
+
+        return is_string($url)
+            ? ['repository' => $repository, 'repositoryUrl' => $url, 'host' => (string) parse_url($url, PHP_URL_HOST)]
+            : ['repository' => $repository];
     }
 
     /** @param array<string, mixed> $commit */
