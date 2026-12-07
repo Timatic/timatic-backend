@@ -12,13 +12,13 @@ use App\Services\ActivityProjector;
 use App\Services\SuggestionProjector;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
 
-class RebuildUserDay implements ShouldBeUnique, ShouldQueue
+class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
