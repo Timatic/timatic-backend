@@ -32,13 +32,8 @@ class DispatchActivityRebuild
         }
     }
 
-    private function dispatchRebuilds(int $userId, ?CarbonInterface $start, ?CarbonInterface $end): void
+    private function dispatchRebuilds(int $userId, CarbonInterface $start, CarbonInterface $end): void
     {
-        // An entry without a user or times touches no user-day
-        if ($userId === 0 || $start === null || $end === null) {
-            return;
-        }
-
         for ($date = $start->copy()->startOfDay(); $date->lessThanOrEqualTo($end); $date = $date->addDay()) {
             RebuildUserDay::dispatch($userId, $date->toDateString())->delay(self::REBUILD_DELAY_SECONDS);
         }

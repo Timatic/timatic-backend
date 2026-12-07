@@ -30,6 +30,8 @@ it('returns hourly rate without budget', function () {
     $entry = Entry::query()->make([
         'customer_id' => $customer->id,
         'entry_type' => 'regular',
+        'started_at' => Carbon::now()->subHour(),
+        'ended_at' => Carbon::now(),
     ]);
 
     $entry->save();
