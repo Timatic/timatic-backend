@@ -136,6 +136,9 @@ class SuggestionProjector
      */
     private function isDismissed(EntrySuggestion $suggestion, Collection $dismissedSuggestions): bool
     {
-        return $dismissedSuggestions->contains(fn (EntrySuggestion $dismissed) => $dismissed->isSimilarTo($suggestion));
+        return $dismissedSuggestions->contains(fn (EntrySuggestion $dismissed) => $dismissed->customer_id === $suggestion->customer_id
+            && $dismissed->budget_id === $suggestion->budget_id
+            && $dismissed->ticket_number === $suggestion->ticket_number
+            && $dismissed->is_internal === $suggestion->is_internal);
     }
 }

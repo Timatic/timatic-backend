@@ -39,17 +39,9 @@ test('rebuilding a day projects activities and suggestions from its events', fun
         ->and($event->fresh()->activities->pluck('id')->all())->toBe([$activity->id]);
 });
 
-test('rebuilding keeps the id of an activity with the same events and of a suggestion projected again, and deletes the other open ones', function () {
+test('rebuilding replaces the previous activities and force-deletes open suggestions of the day', function () {
     Illuminate\Support\Facades\Event::fake([EventCreated::class]);
     $user = User::factory()->create();
-    $projectedAgain = EntrySuggestion::factory()->create([
-        'user_id' => $user->id,
-        'date' => '2026-07-16',
-        'customer_id' => 'customerX',
-        'budget_id' => null,
-        'ticket_number' => 'TIC-1',
-        'is_internal' => null,
-    ]);
     $staleSuggestion = EntrySuggestion::factory()->create([
         'user_id' => $user->id,
         'date' => '2026-07-16',
@@ -60,7 +52,7 @@ test('rebuilding keeps the id of an activity with the same events and of a sugge
         'started_at' => Carbon::parse('2026-07-16 08:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 08:30', 'Europe/Amsterdam'),
     ]);
-    $event = Event::factory()->create([
+    Event::factory()->create([
         'user_id' => $user->id,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
@@ -68,23 +60,13 @@ test('rebuilding keeps the id of an activity with the same events and of a sugge
         'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
     ]);
-    $activityWithSameEvents = Activity::factory()->create([
-        'user_id' => $user->id,
-        'entry_suggestion_id' => $projectedAgain->id,
-        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
-        'ended_at' => Carbon::parse('2026-07-16 09:15', 'Europe/Amsterdam'),
-    ]);
-    $activityWithSameEvents->events()->attach($event);
 
     RebuildUserDay::dispatchSync($user->id, '2026-07-16');
 
-    $activity = Activity::sole();
     expect(Activity::query()->whereKey($staleActivity->id)->exists())->toBeFalse()
         ->and(EntrySuggestion::withTrashed()->whereKey($staleSuggestion->id)->exists())->toBeFalse()
-        ->and(EntrySuggestion::sole()->id)->toBe($projectedAgain->id)
-        ->and($activity->id)->toBe($activityWithSameEvents->id)
-        ->and($activity->ended_at->toDateTimeString())->toBe('2026-07-16 09:30:00')
-        ->and($activity->entry_suggestion_id)->toBe($projectedAgain->id);
+        ->and(EntrySuggestion::count())->toBe(1)
+        ->and(Activity::count())->toBe(1);
 });
 
 test('a dismissed suggestion suppresses its group but the activity is still saved', function () {
