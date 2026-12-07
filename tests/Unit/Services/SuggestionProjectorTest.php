@@ -301,6 +301,45 @@ test('a ticketless activity does not bridge two differently-ticketed activities'
         ->and($suggestions[1]->ticket_number)->toBe('TIC-2');
 });
 
+test('work on another ticket in between does not split a ticket into two suggestions', function () {
+    $first = new Activity;
+    $first->user_id = 1;
+    $first->customer_id = 'customerX';
+    $first->budget_id = 7;
+    $first->ticket_number = 'TIC-1';
+    $first->is_internal = false;
+    $first->started_at = Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam');
+    $first->ended_at = Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam');
+    $otherTicket = new Activity;
+    $otherTicket->user_id = 1;
+    $otherTicket->customer_id = 'customerX';
+    $otherTicket->budget_id = 7;
+    $otherTicket->ticket_number = 'TIC-2';
+    $otherTicket->is_internal = false;
+    $otherTicket->started_at = Carbon::parse('2026-07-16 09:20', 'Europe/Amsterdam');
+    $otherTicket->ended_at = Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam');
+    $second = new Activity;
+    $second->user_id = 1;
+    $second->customer_id = 'customerX';
+    $second->budget_id = 7;
+    $second->ticket_number = 'TIC-1';
+    $second->is_internal = false;
+    $second->started_at = Carbon::parse('2026-07-16 09:45', 'Europe/Amsterdam');
+    $second->ended_at = Carbon::parse('2026-07-16 10:45', 'Europe/Amsterdam');
+
+    $suggestions = (new SuggestionProjector)->project(
+        collect([$first, $otherTicket, $second]),
+        collect(),
+        Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
+    );
+
+    expect($suggestions)->toHaveCount(2)
+        ->and($suggestions[0]->ticket_number)->toBe('TIC-1')
+        ->and($suggestions[0]->activities->all())->toBe([$first, $second])
+        ->and($suggestions[1]->ticket_number)->toBe('TIC-2')
+        ->and($suggestions[1]->activities->all())->toBe([$otherTicket]);
+});
+
 test('customerless activities never bundle with each other', function () {
     $first = new Activity;
     $first->user_id = 1;
