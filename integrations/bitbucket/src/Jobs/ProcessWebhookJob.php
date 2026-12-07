@@ -150,6 +150,7 @@ class ProcessWebhookJob implements ShouldQueue
             'budget_id' => $budgetId,
             'title' => mb_substr($title, 0, 255),
             'description' => $description,
+            'meta_data' => isset($this->payload['repository']['full_name']) ? ['repository' => (string) $this->payload['repository']['full_name']] : null,
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
             'started_at' => null,
