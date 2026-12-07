@@ -40,6 +40,7 @@ abstract class ProcessWebhookJob implements ShouldQueue
             'budget_id' => $this->mapping->budget_id ?? $ticket?->budget_id,
             'title' => mb_substr($title, 0, 255),
             'description' => $description,
+            'meta_data' => $this->repositoryFullName() === '' ? null : ['repository' => $this->repositoryFullName()],
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
             'started_at' => null,

@@ -3,6 +3,7 @@
 use App\Models\Activity;
 use App\Models\Budget;
 use App\Models\EntrySuggestion;
+use App\Models\Event;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\LoginUser;
@@ -64,4 +65,20 @@ it('returns the minutes spent on the activities of a suggestion', function () {
                 ],
             ],
         ]);
+});
+
+it('returns the meta data of the events of a suggestion', function () {
+    /** @var User $user */
+    $user = $this->loginUser(permissions: ['entry-suggestions.read']);
+
+    $activity = Activity::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => EntrySuggestion::factory()->create(['user_id' => $user->id])->id,
+    ]);
+    $activity->events()->attach(Event::factory()->create(['meta_data' => ['repository' => 'acme/api']]));
+
+    $this->getJson('entry-suggestions?include=activities.events')
+        ->assertSuccessful()
+        ->assertJsonPath('included.1.type', 'events')
+        ->assertJsonPath('included.1.attributes.metaData', ['repository' => 'acme/api']);
 });

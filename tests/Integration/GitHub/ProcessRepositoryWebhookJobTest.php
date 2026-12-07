@@ -89,6 +89,7 @@ it('creates a branch_created event for a new branch', function () {
     $event = Event::sole();
     expect($event->event_type_id)->toBe('branch_created')
         ->and($event->title)->toBe('Created branch feature/login')
+        ->and($event->meta_data)->toBe(['repository' => 'acme/api'])
         ->and($event->external_id)->toBe('create:acme/api:feature/login');
 });
 

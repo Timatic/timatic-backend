@@ -25,6 +25,7 @@ use Illuminate\Support\Collection;
  * @property ?string $ticket_type
  * @property ?string $title
  * @property ?string $description
+ * @property ?array<string, mixed> $meta_data
  * @property ?string $customer_id
  * @property ?string $event_type_id
  * @property ?Carbon $started_at
@@ -63,6 +64,7 @@ class Event extends Model
         'ticket_type',
         'title',
         'description',
+        'meta_data',
         'customer_id',
         'event_type_id',
         'started_at',
@@ -84,6 +86,7 @@ class Event extends Model
             'ended_at' => 'datetime',
             'id' => 'integer',
             'is_internal' => 'boolean',
+            'meta_data' => 'array',
         ];
     }
 

@@ -24,6 +24,7 @@ class Event extends JsonApiResource
             'ticketType' => $this->ticket_type,
             'title' => $this->title,
             'description' => $this->description,
+            'metaData' => $this->meta_data,
             'customerId' => $this->customer_id === null ? null : (string) $this->customer_id,
             'eventTypeId' => $this->event_type_id,
             'startedAt' => $this->started_at,
