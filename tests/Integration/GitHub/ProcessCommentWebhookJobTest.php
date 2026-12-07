@@ -23,7 +23,7 @@ it('creates an issue_commented event for a comment on an issue', function () {
 
     $event = Event::sole();
     expect($event->event_type_id)->toBe('issue_commented')
-        ->and($event->title)->toBe('Login fails on Safari')
+        ->and($event->title)->toBe('api: Login fails on Safari')
         ->and($event->description)->toBe('Reproduced on 17.4');
 });
 

@@ -63,7 +63,7 @@ it('creates a commit_created event for a new commit', function () {
 
     new ProcessWebhookJob($payload, $mapping, 'repo:push')->handle(app(TicketService::class));
 
-    expect(Event::where('event_type_id', 'commit_created')->count())->toBe(1)
+    expect(Event::where('event_type_id', 'commit_created')->sole()->title)->toBe('repo: add vite')
         ->and(Event::where('event_type_id', 'rebase')->count())->toBe(0);
 });
 

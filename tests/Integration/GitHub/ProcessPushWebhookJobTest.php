@@ -41,7 +41,7 @@ it('creates a commit_created event carrying the mapped customer', function () {
     $event = Event::sole();
     expect($event->event_type_id)->toBe('commit_created')
         ->and($event->user_id)->toBe($user->id)
-        ->and($event->title)->toBe('fix login')
+        ->and($event->title)->toBe('api: fix login')
         ->and($event->description)->toBe('reset the session')
         ->and($event->customer_id)->toEqual($customer->id)
         ->and($event->started_at)->toBeNull()
@@ -157,5 +157,5 @@ it('records a rebase when a forced push replays known commits with rewritten dat
 
     expect(Event::where('event_type_id', 'commit_created')->count())->toBe(1)
         ->and(Event::where('event_type_id', 'rebase')->sole()->title)
-        ->toBe('Rebased 1 commits on feature/login');
+        ->toBe('api: Rebased 1 commits on feature/login');
 });

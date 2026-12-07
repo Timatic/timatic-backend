@@ -23,7 +23,7 @@ it('creates a repository_renamed event naming both repositories', function () {
 
     $event = Event::sole();
     expect($event->event_type_id)->toBe('repository_renamed')
-        ->and($event->title)->toBe('Repository renamed: backend to acme/api')
+        ->and($event->title)->toBe('api: Repository renamed from backend')
         ->and($event->external_id)->toBe('repository:renamed:1:2026-09-05T16:00:00Z');
 });
 
@@ -88,7 +88,7 @@ it('creates a branch_created event for a new branch', function () {
 
     $event = Event::sole();
     expect($event->event_type_id)->toBe('branch_created')
-        ->and($event->title)->toBe('Created branch feature/login')
+        ->and($event->title)->toBe('api: Created branch feature/login')
         ->and($event->external_id)->toBe('create:acme/api:feature/login');
 });
 
@@ -107,5 +107,5 @@ it('creates a tag_created event for a new tag', function () {
 
     expect(Event::sole())
         ->event_type_id->toBe('tag_created')
-        ->title->toBe('Created tag v1.2.0');
+        ->title->toBe('api: Created tag v1.2.0');
 });
