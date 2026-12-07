@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Http\Concerns\OptionalPatchParameters;
 use App\Http\Concerns\ValidatedAttributes;
+use App\Models\EntrySuggestion;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -36,7 +37,10 @@ class EntryUpdateRequest extends FormRequest
                 ),
                 'boolean',
             ],
-            'data.attributes.entrySuggestionId' => 'integer',
+            'data.attributes.entrySuggestionId' => [
+                Rule::excludeIf(fn () => EntrySuggestion::withTrashed()->whereKey($this->input('data.attributes.entrySuggestionId'))->doesntExist()),
+                'integer',
+            ],
             'data.attributes.ticketId' => 'string',
             'data.attributes.ticketType' => 'string',
             'data.attributes.ticketTitle' => 'string',
