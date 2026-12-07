@@ -81,7 +81,7 @@ it('creates a branch_created event for a new branch', function () {
         'ref' => 'feature/login',
         'ref_type' => 'branch',
         'sender' => ['login' => 'octocat'],
-        'repository' => ['full_name' => 'acme/api'],
+        'repository' => ['full_name' => 'acme/api', 'html_url' => 'https://github.com/acme/api'],
     ];
 
     new ProcessCreateWebhookJob($payload, null)->handle(app(TicketService::class));
@@ -89,7 +89,7 @@ it('creates a branch_created event for a new branch', function () {
     $event = Event::sole();
     expect($event->event_type_id)->toBe('branch_created')
         ->and($event->title)->toBe('Created branch feature/login')
-        ->and($event->meta_data)->toBe(['repository' => 'acme/api'])
+        ->and($event->meta_data)->toEqual(['repository' => 'acme/api', 'repositoryUrl' => 'https://github.com/acme/api', 'host' => 'github.com'])
         ->and($event->external_id)->toBe('create:acme/api:feature/login');
 });
 

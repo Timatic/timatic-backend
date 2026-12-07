@@ -40,7 +40,7 @@ abstract class ProcessWebhookJob implements ShouldQueue
             'budget_id' => $this->mapping->budget_id ?? $ticket?->budget_id,
             'title' => mb_substr($title, 0, 255),
             'description' => $description,
-            'meta_data' => $this->repositoryFullName() === '' ? null : ['repository' => $this->repositoryFullName()],
+            'meta_data' => $this->repositoryMetaData(),
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
             'started_at' => null,
@@ -107,6 +107,25 @@ abstract class ProcessWebhookJob implements ShouldQueue
         $body = trim((string) $body);
 
         return $body === '' ? null : $body;
+    }
+
+    /**
+     * The host is kept apart from the url, so work can later be linked and grouped per host.
+     *
+     * @return ?array{repository: string, repositoryUrl?: string, host?: string}
+     */
+    protected function repositoryMetaData(): ?array
+    {
+        $repository = $this->repositoryFullName();
+        $url = $this->payload['repository']['html_url'] ?? null;
+
+        if ($repository === '') {
+            return null;
+        }
+
+        return is_string($url)
+            ? ['repository' => $repository, 'repositoryUrl' => $url, 'host' => (string) parse_url($url, PHP_URL_HOST)]
+            : ['repository' => $repository];
     }
 
     protected function repositoryFullName(): string
