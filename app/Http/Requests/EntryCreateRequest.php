@@ -35,7 +35,6 @@ class EntryCreateRequest extends FormRequest
                 'boolean',
             ],
             'data.attributes.entrySuggestionId' => [
-                // A rebuild may have replaced the suggestion while the user was booking it; the entry is kept without the link.
                 Rule::excludeIf(fn () => EntrySuggestion::withTrashed()->whereKey($this->input('data.attributes.entrySuggestionId'))->doesntExist()),
                 'integer',
             ],

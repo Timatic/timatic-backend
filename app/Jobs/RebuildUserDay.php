@@ -61,7 +61,6 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
             ->orderBy('id')
             ->get();
 
-        // Activities of an accepted suggestion stay: the entry blocks their period, so they are never rebuilt
         $existingActivities = Activity::query()
             ->with('events:id')
             ->whereDoesntHave('entrySuggestion', fn ($query) => $query->withTrashed()->has('entry'))
@@ -134,7 +133,6 @@ class RebuildUserDay implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * A similar existing suggestion keeps its id, so a client that loaded it can still book it.
      * Takes every reused suggestion out of $existingSuggestions.
      *
      * @param  Collection<int, EntrySuggestion>  $rebuiltSuggestions
