@@ -32,7 +32,7 @@ it('creates a pr_opened event when a pull request is opened', function () {
     $event = Event::sole();
     expect($event->event_type_id)->toBe('pr_opened')
         ->and($event->user_id)->toBe($user->id)
-        ->and($event->title)->toBe('api: Fix login')
+        ->and($event->title)->toBe('Fix login')
         ->and($event->external_id)->toBe('pr:pr_opened:7001:2026-09-05T09:00:00Z');
 });
 

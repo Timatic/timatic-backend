@@ -134,7 +134,7 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
             ->where('user_id', $user->id)
             ->where('source_id', ServiceProvider::SOURCE_ID)
             ->where('event_type_id', $eventTypeId)
-            ->where('title', $this->titleWithRepository($title))
+            ->where('title', mb_substr($title, 0, 255))
             ->when($timestamp !== null, fn ($query) => $query->where('ended_at', $timestamp))
             ->exists();
     }

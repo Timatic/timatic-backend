@@ -12,7 +12,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 use Timatic\GitHub\Models\RepositoryMapping;
 use Timatic\GitHub\ServiceProvider;
 use Timatic\GitHub\UserMatcher;
@@ -39,7 +38,7 @@ abstract class ProcessWebhookJob implements ShouldQueue
             'event_type_id' => $eventTypeId,
             'customer_id' => $this->mapping->customer_id ?? $ticket?->customer_id,
             'budget_id' => $this->mapping->budget_id ?? $ticket?->budget_id,
-            'title' => $this->titleWithRepository($title),
+            'title' => mb_substr($title, 0, 255),
             'description' => $description,
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
@@ -107,16 +106,6 @@ abstract class ProcessWebhookJob implements ShouldQueue
         $body = trim((string) $body);
 
         return $body === '' ? null : $body;
-    }
-
-    /**
-     * Titles lead with the repository, so it shows which project the work was for.
-     */
-    protected function titleWithRepository(string $title): string
-    {
-        $repositoryName = Str::afterLast($this->repositoryFullName(), '/');
-
-        return mb_substr($repositoryName === '' ? $title : $repositoryName.': '.$title, 0, 255);
     }
 
     protected function repositoryFullName(): string

@@ -13,7 +13,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 use Timatic\Bitbucket\Models\RepositoryMapping;
 use Timatic\Bitbucket\ServiceProvider;
 
@@ -149,7 +148,7 @@ class ProcessWebhookJob implements ShouldQueue
             'event_type_id' => $eventTypeId,
             'customer_id' => $customerId,
             'budget_id' => $budgetId,
-            'title' => $this->titleWithRepository($title),
+            'title' => mb_substr($title, 0, 255),
             'description' => $description,
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
@@ -167,16 +166,6 @@ class ProcessWebhookJob implements ShouldQueue
         }
 
         Event::create($attributes);
-    }
-
-    /**
-     * Titles lead with the repository, so it shows which project the work was for.
-     */
-    private function titleWithRepository(string $title): string
-    {
-        $repositoryName = Str::afterLast((string) ($this->payload['repository']['full_name'] ?? ''), '/');
-
-        return mb_substr($repositoryName === '' ? $title : $repositoryName.': '.$title, 0, 255);
     }
 
     /** @param array<string, mixed> $commit */
@@ -254,7 +243,7 @@ class ProcessWebhookJob implements ShouldQueue
             ->where('user_id', $user->id)
             ->where('source_id', ServiceProvider::SOURCE_ID)
             ->where('event_type_id', $eventTypeId)
-            ->where('title', $this->titleWithRepository($title))
+            ->where('title', mb_substr($title, 0, 255))
             ->when($timestamp !== null, fn ($query) => $query->where('ended_at', $timestamp))
             ->exists();
     }

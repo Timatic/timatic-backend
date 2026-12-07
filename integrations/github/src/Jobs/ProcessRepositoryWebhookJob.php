@@ -44,12 +44,13 @@ class ProcessRepositoryWebhookJob extends ProcessWebhookJob
 
     private function repositoryTitle(): string
     {
+        $repositoryFullName = $this->repositoryFullName();
         $previousName = $this->payload['changes']['repository']['name']['from'] ?? null;
 
         if ($this->action === 'renamed' && is_string($previousName)) {
-            return 'Repository renamed from '.$previousName;
+            return 'Repository renamed: '.$previousName.' to '.$repositoryFullName;
         }
 
-        return 'Repository '.$this->action;
+        return 'Repository '.$this->action.': '.$repositoryFullName;
     }
 }
