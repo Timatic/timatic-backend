@@ -100,6 +100,18 @@ it('stores an event with a description', function () {
     $this->assertDatabaseHas('events', ['description' => $description]);
 });
 
+it('stores the repository of an event in its meta data', function () {
+    $this->loginUser(permissions: ['events.create']);
+
+    Event::fake();
+
+    $this->postJson(route('events.store'), eventRequestBody([
+        'user_id' => User::factory(),
+        'meta_data' => ['repository' => 'acme/api'],
+    ]))->assertCreated()
+        ->assertJsonPath('data.attributes.metaData', ['repository' => 'acme/api']);
+});
+
 it('stores an event and finds a user by its external id', function () {
     $this->loginUser(permissions: ['events.create']);
 
