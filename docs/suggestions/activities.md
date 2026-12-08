@@ -18,6 +18,7 @@ Events are processed in ascending weight, then by start time. Each event either 
 - **A customerless event stands alone.** There is nothing to match it on, so it joins nothing and becomes its own activity. Test: `events without customer are never combined`.
 - **Work for another customer runs alongside.** Two known customers can both claim a minute, so each activity keeps its full time, and neither cuts the other or interrupts its chain. Tests: `a Claude Code session for one customer and a review for another customer both keep their full time`, `work for another customer in between does not interrupt the chain of a ticket`.
 - **Every part of a split keeps the events that overlap it**, so a [suggestion](suggestions.md) can recognise parts of one event and merge them again.
+- **Start and end round to 5 minutes, and an activity lasts at least 5.** Rounding is the last step, so the rules above work on the real times. Normally both round to the nearest 5 minutes; when that leaves less than 5, the start rounds down and the end up. The few minutes a short activity grows may overlap a booked entry or work for the same customer; that is accepted, since suggestions are booked in coarse slots anyway. Test: `activities round to 5 minutes and a short one grows to a whole slot`.
 
 ## Where in the code
 

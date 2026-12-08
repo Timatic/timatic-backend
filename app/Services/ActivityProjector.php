@@ -20,6 +20,8 @@ class ActivityProjector
 {
     private const CHAIN_GAP_MINUTES = 15;
 
+    private const SLOT_MINUTES = 5;
+
     /** @var Collection<int, Activity> */
     private Collection $activities;
 
@@ -101,7 +103,25 @@ class ActivityProjector
             }
         }
 
-        return $this->activities;
+        return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
+    }
+
+    /**
+     * Rounding happens last so chaining and overlap work on the real times. A short activity grows
+     * to at least one slot instead of rounding away, even when that overlaps a neighbour.
+     */
+    private function roundToSlots(Activity $activity): void
+    {
+        $start = $activity->started_at->roundMinutes(self::SLOT_MINUTES);
+        $end = $activity->ended_at->roundMinutes(self::SLOT_MINUTES);
+
+        if ($start->diffInMinutes($end) < self::SLOT_MINUTES) {
+            $start = $activity->started_at->floorMinutes(self::SLOT_MINUTES);
+            $end = $activity->ended_at->ceilMinutes(self::SLOT_MINUTES)->max($start->copy()->addMinutes(self::SLOT_MINUTES));
+        }
+
+        $activity->started_at = $start;
+        $activity->ended_at = $end;
     }
 
     private function createActivity(Event $event): void

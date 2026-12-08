@@ -43,6 +43,35 @@ test('an event with start and end becomes an activity of the same period', funct
         ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:00'));
 });
 
+test('activities round to 5 minutes and a short one grows to a whole slot', function () {
+    $session = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:02'),
+        'ended_at' => Carbon::parse('2026-07-16 09:38'),
+    ]);
+    $session->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+
+    $review = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerY',
+        'ticket_number' => 'TIC-9',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:06'),
+        'ended_at' => Carbon::parse('2026-07-16 09:07'),
+    ]);
+    $review->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+
+    $activities = (new ActivityProjector)->project(collect([$session, $review]), collect());
+
+    $periods = $activities
+        ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
+        ->all();
+    expect($periods)->toBe(['TIC-1 09:00-09:40', 'TIC-9 09:05-09:10']);
+});
+
 test('same-ticket events within the chain gap merge into one activity across sources', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $first = new Event([
@@ -1226,7 +1255,7 @@ test('work for another customer in the gap does not keep two activities of the s
     $periods = $activities
         ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
         ->all();
-    expect($periods)->toBe(['TIC-9 09:21-09:24', 'TIC-1 08:45-09:40']);
+    expect($periods)->toBe(['TIC-9 09:20-09:25', 'TIC-1 08:45-09:40']);
 });
 
 test('a ticketless event joins the activity of its customer while work for another customer runs alongside', function () {
