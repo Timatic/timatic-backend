@@ -2,11 +2,11 @@
 
 namespace App\Providers;
 
-use App\Integrations\Billing\BillingProviderRegistry;
 use App\Integrations\Exports\ExportProviderRegistry;
 use App\Integrations\Exports\ExportService;
 use App\Integrations\Git\GitProviderRegistry;
 use App\Integrations\IntegrationTypeRegistry;
+use App\Integrations\Settings\SettingsRegistry;
 use App\Integrations\Suggestions\ChromeExtensionSuggestionProvider;
 use App\Integrations\Suggestions\SuggestionProviderRegistry;
 use App\Integrations\Tickets\TicketProviderRegistry;
@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ExportProviderRegistry::class);
         $this->app->singleton(ExportService::class);
         $this->app->singleton(SuggestionProviderRegistry::class);
-        $this->app->singleton(BillingProviderRegistry::class);
+        $this->app->singleton(SettingsRegistry::class);
     }
 
     public function boot(SuggestionProviderRegistry $suggestionProviders): void

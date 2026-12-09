@@ -1,5 +1,6 @@
 <?php
 
+use App\Integrations\Settings\SettingsRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Tests\Concerns\LoginUser;
@@ -27,3 +28,29 @@ it('returns whether the description is optional on an entry with a ticket', func
         ->assertSuccessful()
         ->assertJsonPath('data.attributes.descriptionIsOptionalWithTicket', true);
 });
+
+it('includes the attributes that packages registered', function () {
+    $this->loginUser();
+    app(SettingsRegistry::class)->register('subscription', fn (): array => ['plan' => 'team']);
+
+    $this->getJson('settings')
+        ->assertSuccessful()
+        ->assertJsonPath('data.attributes.subscription.plan', 'team');
+});
+
+it('lets its own settings win over a registered attribute', function () {
+    $this->loginUser();
+    config(['timatic.default_hourly_rate' => '85']);
+    app(SettingsRegistry::class)->register('defaultHourlyRate', fn (): int => 1);
+
+    $this->getJson('settings')
+        ->assertSuccessful()
+        ->assertJsonPath('data.attributes.defaultHourlyRate', 85);
+});
+
+it('refuses a second registration of the same attribute', function () {
+    $registry = app(SettingsRegistry::class);
+    $registry->register('subscription', fn (): null => null);
+
+    $registry->register('subscription', fn (): null => null);
+})->throws(InvalidArgumentException::class);

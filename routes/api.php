@@ -44,7 +44,6 @@ use App\Http\Controllers\Users\ShowCurrentUserController;
 use App\Http\Controllers\Users\TeamController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Middleware\EncapsulateRequestBodyWithData;
-use App\Http\Middleware\EnsureWritesAllowed;
 use App\Http\Middleware\ImpersonateUsers;
 use Illuminate\Support\Facades\Route;
 
@@ -60,7 +59,6 @@ Route::middleware([
     'auth:api',
     EncapsulateRequestBodyWithData::class,
     ImpersonateUsers::class,
-    EnsureWritesAllowed::class,
 ])->group(function () {
     Route::get('me', ShowCurrentUserController::class)->name('me');
 
