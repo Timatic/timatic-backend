@@ -42,8 +42,11 @@ use App\Http\Controllers\Users\PermissionController;
 use App\Http\Controllers\Users\RoleController;
 use App\Http\Controllers\Users\ShowCurrentUserController;
 use App\Http\Controllers\Users\TeamController;
+use App\Http\Controllers\Usage\GetActiveUsersController;
+use App\Http\Controllers\Usage\GetActiveUserTotalsController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Middleware\EncapsulateRequestBodyWithData;
+use App\Http\Middleware\EnsureWritesAllowed;
 use App\Http\Middleware\ImpersonateUsers;
 use Illuminate\Support\Facades\Route;
 
@@ -59,6 +62,7 @@ Route::middleware([
     'auth:api',
     EncapsulateRequestBodyWithData::class,
     ImpersonateUsers::class,
+    EnsureWritesAllowed::class,
 ])->group(function () {
     Route::get('me', ShowCurrentUserController::class)->name('me');
 
@@ -123,5 +127,10 @@ Route::middleware([
     Route::get('tickets/{key}/timeline', GetTicketTimelineController::class)->name('tickets.timeline');
 
     Route::get('git-repository-mappings', [GitRepositoryMappingController::class, 'index'])->name('git-repository-mappings.index');
+
+    Route::middleware('can:usage.read')->group(function () {
+        Route::get('active-users', GetActiveUsersController::class)->name('active-users.index');
+        Route::get('active-user-totals', GetActiveUserTotalsController::class)->name('active-user-totals.index');
+    });
 
 });

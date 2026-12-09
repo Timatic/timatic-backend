@@ -72,3 +72,7 @@ arch('data transfer objects are readonly')
     ->expect('App\DataTransferObjects')
     ->toBeReadonly()
     ->ignoring([EntryExportRow::class, BudgetMutation::class]);
+
+arch('app does not depend on a payment or accounting provider')
+    ->expect('App')
+    ->not->toUse(['Mollie', 'Laravel\\Cashier', 'Moneybird']);

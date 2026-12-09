@@ -17,6 +17,14 @@ class Settings extends JsonApiResource
         return [
             'defaultHourlyRate' => $this->defaultHourlyRate,
             'descriptionIsOptionalWithTicket' => $this->descriptionIsOptionalWithTicket,
+            // Null on a self-hosted installation: the frontend then shows no subscription screens at all
+            'subscription' => $this->subscription === null ? null : [
+                'state' => $this->subscription->state->value,
+                'plan' => $this->subscription->plan,
+                'trialEndsAt' => $this->subscription->trialEndsAt?->toIso8601String(),
+                'notice' => $this->subscription->notice,
+                'noticeLevel' => $this->subscription->noticeLevel,
+            ],
         ];
     }
 

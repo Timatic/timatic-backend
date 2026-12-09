@@ -61,6 +61,8 @@ class PermissionSeeder extends Seeder
         'integrations.force-delete',
         'integrations.replicate',
         'integrations.reorder',
+        'usage.read',
+        'subscription.update',
     ];
 
     public function run(): void
