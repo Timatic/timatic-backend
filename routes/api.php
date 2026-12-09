@@ -38,8 +38,6 @@ use App\Http\Controllers\Settings\ShowSettingsController;
 use App\Http\Controllers\Suggestions\EntrySuggestionController;
 use App\Http\Controllers\Suggestions\EventController;
 use App\Http\Controllers\Suggestions\SuggestionIntegrationController;
-use App\Http\Controllers\Usage\GetActiveUsersController;
-use App\Http\Controllers\Usage\GetActiveUserTotalsController;
 use App\Http\Controllers\Users\PermissionController;
 use App\Http\Controllers\Users\RoleController;
 use App\Http\Controllers\Users\ShowCurrentUserController;
@@ -127,10 +125,5 @@ Route::middleware([
     Route::get('tickets/{key}/timeline', GetTicketTimelineController::class)->name('tickets.timeline');
 
     Route::get('git-repository-mappings', [GitRepositoryMappingController::class, 'index'])->name('git-repository-mappings.index');
-
-    Route::middleware('can:usage.read')->group(function () {
-        Route::get('active-users', GetActiveUsersController::class)->name('active-users.index');
-        Route::get('active-user-totals', GetActiveUserTotalsController::class)->name('active-user-totals.index');
-    });
 
 });
