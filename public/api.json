@@ -7756,7 +7756,8 @@
                             "descriptionIsOptionalWithTicket": {
                                 "type": "boolean"
                             }
-                        }
+                        },
+                        "additionalProperties": {}
                     }
                 },
                 "required": [
