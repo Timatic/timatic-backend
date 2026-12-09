@@ -15,6 +15,7 @@ class Settings extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         return [
+            ...$this->registered,
             'defaultHourlyRate' => $this->defaultHourlyRate,
             'descriptionIsOptionalWithTicket' => $this->descriptionIsOptionalWithTicket,
         ];
