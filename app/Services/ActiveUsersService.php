@@ -60,7 +60,7 @@ class ActiveUsersService
             ActiveUsersPerMonth::firstDay($toPeriod),
         );
 
-        return collect($months)->map(function (CarbonInterface $month) use ($closedCounts) {
+        return collect($months->toArray())->map(function (CarbonInterface $month) use ($closedCounts) {
             $period = $month->format('Y-m');
 
             if ($closedCounts->has($period)) {

@@ -2,10 +2,10 @@
 
 namespace App\Providers;
 
+use App\Integrations\Billing\BillingProviderRegistry;
 use App\Integrations\Exports\ExportProviderRegistry;
 use App\Integrations\Exports\ExportService;
 use App\Integrations\Git\GitProviderRegistry;
-use App\Integrations\Billing\BillingProviderRegistry;
 use App\Integrations\IntegrationTypeRegistry;
 use App\Integrations\Suggestions\ChromeExtensionSuggestionProvider;
 use App\Integrations\Suggestions\SuggestionProviderRegistry;
