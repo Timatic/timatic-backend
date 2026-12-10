@@ -252,22 +252,18 @@ class ActivityProjector
         return $activity;
     }
 
-    /**
-     * The event only adds the time nothing of its customer has claimed yet. That time continues
-     * the activity's work, so it merges with it unless other work or an entry lies in between.
-     */
     private function appendEventToActivity(Activity $activity, Event $event): void
     {
         $activity->events->push($event);
 
-        $addedTime = $activity->replicate(except: ['started_at', 'ended_at']);
-        $addedTime->started_at = Carbon::instance($event->effectiveStart());
-        $addedTime->ended_at = $event->ended_at;
-        $addedTime->setRelation('events', collect([$event]));
+        $timeOfEvent = $activity->replicate(except: ['started_at', 'ended_at']);
+        $timeOfEvent->started_at = Carbon::instance($event->effectiveStart());
+        $timeOfEvent->ended_at = $event->ended_at;
+        $timeOfEvent->setRelation('events', collect([$event]));
 
-        foreach ($this->reduceOverlap($addedTime) as $part) {
-            $this->activities->push($part);
-            $this->mergeNeighbours($part);
+        foreach ($this->reduceOverlap($timeOfEvent) as $unclaimedPart) {
+            $this->activities->push($unclaimedPart);
+            $this->mergeNeighbours($unclaimedPart);
         }
     }
 
