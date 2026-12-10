@@ -25,6 +25,7 @@ it('returns a collection response', function () {
         'budget_id' => $budget->id,
     ]
     );
+    Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
 
     $this->getJson('entry-suggestions')
         ->assertSuccessful()
@@ -105,4 +106,15 @@ it('leaves out a suggestion that has an entry until that entry is deleted', func
         ->assertSuccessful()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', (string) $entrySuggestion->id);
+});
+
+it('leaves out a suggestion without activities', function () {
+    /** @var User $user */
+    $user = $this->loginUser(permissions: ['entry-suggestions.read']);
+
+    EntrySuggestion::factory()->create(['user_id' => $user->id]);
+
+    $this->getJson('entry-suggestions')
+        ->assertSuccessful()
+        ->assertJsonCount(0, 'data');
 });
