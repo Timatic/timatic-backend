@@ -255,17 +255,16 @@ class ActivityProjector
     private function appendEventToActivity(Activity $activity, Event $event): void
     {
         $activity->events->push($event);
-        $effectiveStart = $event->effectiveStart();
 
-        if ($effectiveStart->isBefore($activity->started_at)) {
-            $activity->started_at = Carbon::instance($effectiveStart);
+        $timeOfEvent = $activity->replicate(except: ['started_at', 'ended_at']);
+        $timeOfEvent->started_at = Carbon::instance($event->effectiveStart());
+        $timeOfEvent->ended_at = $event->ended_at;
+        $timeOfEvent->setRelation('events', collect([$event]));
+
+        foreach ($this->reduceOverlap($timeOfEvent) as $unclaimedPart) {
+            $this->activities->push($unclaimedPart);
+            $this->mergeNeighbours($unclaimedPart);
         }
-
-        if ($event->ended_at->isAfter($activity->ended_at)) {
-            $activity->ended_at = $event->ended_at;
-        }
-
-        $this->mergeNeighbours($activity);
     }
 
     /**
