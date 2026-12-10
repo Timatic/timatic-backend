@@ -238,6 +238,44 @@ test('a null-ticket event without preceding group is claimed by a following grou
         ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'));
 });
 
+test('an event joining an activity only adds the time no other work of that customer has claimed', function () {
+    $commitOnFirstTicket = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 08:55'),
+        'ended_at' => Carbon::parse('2026-07-16 09:10'),
+    ]);
+    $commitOnFirstTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $commitOnSecondTicket = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:25'),
+        'ended_at' => Carbon::parse('2026-07-16 09:40'),
+    ]);
+    $commitOnSecondTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $meeting = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => null,
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $meeting->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 2]));
+
+    $activities = (new ActivityProjector)->project(collect([$commitOnFirstTicket, $commitOnSecondTicket, $meeting]), collect());
+
+    $periods = $activities
+        ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
+        ->all();
+    expect($periods)->toBe(['TIC-1 08:55-09:10', 'TIC-2 09:10-10:00'])
+        ->and($activities[1]->events->all())->toBe([$commitOnSecondTicket, $meeting]);
+});
+
 test('a null-ticket event between two groups goes to the preceding one', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $preceding = new Event([
@@ -1060,11 +1098,15 @@ test('merging the parts of a split event lists each event once', function () {
 
     $activities = (new ActivityProjector)->project(collect([$otherTicket, $work, $long]), collect());
 
-    expect($activities)->toHaveCount(2)
-        ->and($activities[1]->events->all())->toBe([$work, $long]);
+    $periods = $activities
+        ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
+        ->all();
+    expect($periods)->toBe(['TIC-2 10:00-10:30', 'TIC-1 09:00-10:00', 'TIC-1 10:30-12:00'])
+        ->and($activities[1]->events->all())->toBe([$work, $long])
+        ->and($activities[2]->events->all())->toBe([$work, $long]);
 });
 
-test('a booked entry within the span keeps overlapping activities of the same ticket apart', function () {
+test('a booked entry within the span of a joining event keeps the time on either side apart', function () {
     $work = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -1092,9 +1134,11 @@ test('a booked entry within the span keeps overlapping activities of the same ti
     $activities = (new ActivityProjector)->project(collect([$work, $long]), collect([$entry]));
 
     expect($activities)->toHaveCount(2)
-        ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:55'))
+        ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'))
         ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:00'))
-        ->and($activities[0]->events->all())->toBe([$work])
+        ->and($activities[0]->events->all())->toBe([$work, $long])
+        ->and($activities[1]->started_at)->toEqual(Carbon::parse('2026-07-16 10:30'))
+        ->and($activities[1]->ended_at)->toEqual(Carbon::parse('2026-07-16 12:00'))
         ->and($activities[1]->events->all())->toBe([$work, $long]);
 });
 
