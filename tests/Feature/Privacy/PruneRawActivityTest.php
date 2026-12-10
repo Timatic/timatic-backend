@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\Activity;
+use App\Models\Entry;
+use App\Models\EntrySuggestion;
 use App\Models\Event;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
@@ -24,4 +27,18 @@ it('deletes activities that are older than the retention period', function () {
 
     expect(Activity::whereKey($recent->id)->exists())->toBeTrue()
         ->and(Activity::whereKey($expired->id)->exists())->toBeFalse();
+});
+
+it('deletes suggestions older than the retention period unless they were booked', function () {
+    Queue::fake();
+
+    $recent = EntrySuggestion::factory()->create(['created_at' => now()->subDays(29)]);
+    $expired = EntrySuggestion::factory()->create(['created_at' => now()->subDays(31)]);
+    $dismissed = EntrySuggestion::factory()->trashed()->create(['created_at' => now()->subDays(31)]);
+    $booked = EntrySuggestion::factory()->create(['created_at' => now()->subDays(31)]);
+    Entry::factory()->create(['entry_suggestion_id' => $booked->id]);
+
+    $this->artisan('model:prune', ['--model' => [EntrySuggestion::class]])->assertSuccessful();
+
+    expect(EntrySuggestion::withTrashed()->orderBy('id')->pluck('id')->all())->toBe([$recent->id, $booked->id]);
 });

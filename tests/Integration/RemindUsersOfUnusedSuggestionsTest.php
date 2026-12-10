@@ -95,6 +95,29 @@ it('does not remind about suggestions when there are manual entries for the same
     Mail::assertNothingQueued();
 });
 
+it('does not remind about a suggestion that was booked', function () {
+    Mail::fake();
+
+    /** @var User $user */
+    $user = User::factory()->create();
+    $date = Carbon::now('Europe/Amsterdam')->subWeek()->startOfWeek()->addDays(1);
+
+    createSuggestions(userId: $user->id, date: $date);
+
+    Event::fake();
+    Entry::factory()
+        ->create([
+            'user_id' => $user->id,
+            'entry_suggestion_id' => EntrySuggestion::sole()->id,
+            'started_at' => $date,
+            'ended_at' => $date->clone()->addHour(),
+        ]);
+
+    RemindUsersOfUnusedSuggestions::dispatch();
+
+    Mail::assertNothingQueued();
+});
+
 function createSuggestions(int $userId, Carbon $date, ?string $ticketNumber = null, ?string $customerName = null, ?string $ticketId = null): void
 {
     Event::fake();

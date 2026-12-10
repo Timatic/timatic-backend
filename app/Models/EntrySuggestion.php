@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Exceptions\ConflictingSuggestionFieldException;
 use Carbon\Carbon;
 use Database\Factories\EntrySuggestionFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -36,6 +38,7 @@ class EntrySuggestion extends Model
     /** @use HasFactory<EntrySuggestionFactory> */
     use HasFactory;
 
+    use MassPrunable;
     use SoftDeletes;
 
     protected $fillable = [
@@ -55,6 +58,20 @@ class EntrySuggestion extends Model
             'id' => 'integer',
             'is_internal' => 'bool',
         ];
+    }
+
+    /**
+     * Pruned together with its activities: an open suggestion would be left empty,
+     * and a dismissal has nothing left to suppress once its events are gone.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return $this->newQuery()
+            ->withTrashed()
+            ->whereDoesntHave('entry')
+            ->where('created_at', '<', now()->subDays(Activity::RETENTION_DAYS));
     }
 
     /**

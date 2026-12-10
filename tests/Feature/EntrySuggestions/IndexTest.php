@@ -2,10 +2,12 @@
 
 use App\Models\Activity;
 use App\Models\Budget;
+use App\Models\Entry;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\LoginUser;
 
 uses(LoginUser::class);
@@ -23,6 +25,7 @@ it('returns a collection response', function () {
         'budget_id' => $budget->id,
     ]
     );
+    Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
 
     $this->getJson('entry-suggestions')
         ->assertSuccessful()
@@ -81,4 +84,37 @@ it('returns the meta data of the events of a suggestion', function () {
         ->assertSuccessful()
         ->assertJsonPath('included.1.type', 'events')
         ->assertJsonPath('included.1.attributes.metaData', ['repository' => 'acme/api']);
+});
+
+it('leaves out a suggestion that has an entry until that entry is deleted', function () {
+    Queue::fake();
+
+    /** @var User $user */
+    $user = $this->loginUser(permissions: ['entry-suggestions.read']);
+
+    $entrySuggestion = EntrySuggestion::factory()->create(['user_id' => $user->id]);
+    Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
+    $entry = Entry::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
+
+    $this->getJson('entry-suggestions')
+        ->assertSuccessful()
+        ->assertJsonCount(0, 'data');
+
+    $entry->delete();
+
+    $this->getJson('entry-suggestions')
+        ->assertSuccessful()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', (string) $entrySuggestion->id);
+});
+
+it('leaves out a suggestion without activities', function () {
+    /** @var User $user */
+    $user = $this->loginUser(permissions: ['entry-suggestions.read']);
+
+    EntrySuggestion::factory()->create(['user_id' => $user->id]);
+
+    $this->getJson('entry-suggestions')
+        ->assertSuccessful()
+        ->assertJsonCount(0, 'data');
 });
