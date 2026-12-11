@@ -139,11 +139,15 @@ class ActivityProjector
         $customerId = $this->customerId($event);
 
         if ($newActivityPartsWithoutOverlap === [] && $customerId !== null) {
-            $this->activities
+            $coveringActivity = $this->activities
                 ->first(fn (Activity $activity) => $activity->customer_id === $customerId
                     && $activity->started_at->lt($event->ended_at)
-                    && $activity->ended_at->gt($event->effectiveStart()))
-                ?->events->push($event);
+                    && $activity->ended_at->gt($event->effectiveStart()));
+
+            if ($coveringActivity !== null) {
+                $coveringActivity->events->push($event);
+                $this->adoptUnknownTicketDetails($coveringActivity, $event);
+            }
         }
     }
 

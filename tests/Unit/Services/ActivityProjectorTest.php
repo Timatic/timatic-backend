@@ -135,6 +135,38 @@ test('an activity takes the id, type and title of its ticket from an event that 
         ->and($activities[0]->ticket_title)->toBe('Login fails on Safari');
 });
 
+test('an activity takes the id, type and title of its ticket from an event it fully covers', function () {
+    $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
+    $ticketNumberOnly = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $ticketNumberOnly->setRelation('eventType', $eventType);
+    $fullTicket = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_id' => '10001',
+        'ticket_number' => 'TIC-1',
+        'ticket_type' => 'Story',
+        'ticket_title' => 'Login fails on Safari',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:20'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $fullTicket->setRelation('eventType', $eventType);
+
+    $activities = (new ActivityProjector)->project(collect([$ticketNumberOnly, $fullTicket]), collect());
+
+    expect($activities)->toHaveCount(1)
+        ->and($activities[0]->ticket_id)->toBe('10001')
+        ->and($activities[0]->ticket_type)->toBe('Story')
+        ->and($activities[0]->ticket_title)->toBe('Login fails on Safari');
+});
+
 test('same-ticket events further apart than the chain gap become separate activities', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $first = new Event([
