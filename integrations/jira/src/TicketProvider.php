@@ -261,7 +261,7 @@ final class TicketProvider implements TicketProviderInterface
             id: $issue->key,
             number: $issue->key,
             title: $issue->summary,
-            created_at: $issue->createdAt,
+            opened_at: $issue->createdAt,
             closed_at: $issue->resolvedAt,
             url: ($this->config['cloud_url'] ?? '').'/browse/'.$issue->key,
             actions: $actions,

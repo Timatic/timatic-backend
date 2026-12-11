@@ -49,7 +49,7 @@ class Ticket extends Model
             id: $this->external_id,
             number: $this->number,
             title: $this->title,
-            created_at: $this->opened_at,
+            opened_at: $this->opened_at,
             closed_at: $this->closed_at,
             url: $this->url,
         );

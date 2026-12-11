@@ -256,7 +256,7 @@ final class WorklogImporter
             id: $originalKey,
             number: $originalKey,
             title: $title !== '' ? $title : $issue->title,
-            created_at: $issue->created_at,
+            opened_at: $issue->opened_at,
             closed_at: $issue->closed_at,
             url: $issue->url,
         );

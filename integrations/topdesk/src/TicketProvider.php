@@ -229,7 +229,7 @@ final class TicketProvider implements TicketProviderInterface
             id: $id,
             number: $number,
             title: $title,
-            created_at: $createdAt,
+            opened_at: $createdAt,
             closed_at: $closedAt,
             url: rtrim($this->baseUrl, '/')."/tas/secure/{$type}?action=show&unid={$id}",
             actions: $actions ?? collect(),

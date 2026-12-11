@@ -104,7 +104,7 @@ class TicketService
                 'type' => $ticket->type,
                 'title' => $ticket->title,
                 'url' => $ticket->url,
-                'opened_at' => $ticket->created_at,
+                'opened_at' => $ticket->opened_at,
                 'closed_at' => $ticket->closed_at,
             ],
         );
