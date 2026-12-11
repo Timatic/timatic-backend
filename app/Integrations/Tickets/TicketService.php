@@ -13,9 +13,9 @@ use Illuminate\Support\Facades\Cache;
 
 class TicketService
 {
-    private const string LOOKED_UP_CACHE_PREFIX = 'tickets.looked_up.';
+    private const string CACHE_PREFIX = 'tickets.looked_up.';
 
-    private const int HOURS_BETWEEN_LOOKUPS = 1;
+    private const int HOURS_BETWEEN_LOOKUPS = 24;
 
     public function __construct(private readonly TicketProviderRegistry $registry) {}
 
@@ -64,13 +64,13 @@ class TicketService
 
     public function hasCachedTicket(string $key): bool
     {
-        return Cache::has(self::LOOKED_UP_CACHE_PREFIX.$key)
+        return Cache::has(self::CACHE_PREFIX.$key)
             || KnownTicket::query()->where('number', $key)->exists();
     }
 
     public function lookUpTicket(string $key): void
     {
-        Cache::put(self::LOOKED_UP_CACHE_PREFIX.$key, true, now()->addHours(self::HOURS_BETWEEN_LOOKUPS));
+        Cache::put(self::CACHE_PREFIX.$key, true, now()->addHours(self::HOURS_BETWEEN_LOOKUPS));
 
         $this->fetchTicketByKey($key);
     }

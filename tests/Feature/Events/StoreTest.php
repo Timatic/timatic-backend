@@ -199,7 +199,7 @@ it('looks up the ticket of an event when nobody looked it up before', function (
     expect(Queue::listenersPushed(LookUpTicketOfEvent::class)->pluck('uniqueId')->all())->toBe(['TIC-9']);
 });
 
-it('asks the ticket system once an hour at most for a ticket that stays unknown', function () {
+it('asks the ticket system once a day at most for a ticket that stays unknown', function () {
     $this->loginUser(permissions: ['events.create']);
     $source = Source::factory()->create();
     $user = User::factory()->create();
