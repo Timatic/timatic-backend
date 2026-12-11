@@ -20,13 +20,12 @@ class EntrySuggestion extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         return [
-            'ticketId' => $this->ticket_id ?? $this->ticket?->external_id,
+            'ticketId' => $this->ticket_id,
             'ticketNumber' => $this->ticket_number,
             'customerId' => $this->customer_id === null ? null : (string) $this->customer_id,
             'userId' => $this->user_id === null ? null : (string) $this->user_id,
             'date' => $this->date,
-            'ticketTitle' => $this->ticket?->title,
-            'ticketType' => $this->ticket_type ?? $this->ticket?->type,
+            'ticketType' => $this->ticket_type,
             'createdAt' => $this->created_at,
             'updatedAt' => $this->updated_at,
             'budgetId' => $this->budget_id,
@@ -39,5 +38,6 @@ class EntrySuggestion extends JsonApiResource
      */
     public array $relationships = [
         'activities' => Activity::class,
+        'ticket' => KnownTicket::class,
     ];
 }

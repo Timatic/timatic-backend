@@ -109,18 +109,18 @@ it('leaves out a suggestion that has an entry until that entry is deleted', func
         ->assertJsonPath('data.0.id', (string) $entrySuggestion->id);
 });
 
-it('describes the ticket of a suggestion as the ticket system last did', function () {
+it('includes the ticket of a suggestion as the ticket system last described it', function () {
     /** @var User $user */
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
     Ticket::factory()->create(['number' => 'TIC-9', 'external_id' => '10042', 'type' => 'bug', 'title' => 'Login fails on Safari']);
-    $entrySuggestion = EntrySuggestion::factory()->create(['user_id' => $user->id, 'ticket_number' => 'TIC-9', 'ticket_id' => null, 'ticket_type' => null]);
+    $entrySuggestion = EntrySuggestion::factory()->create(['user_id' => $user->id, 'ticket_number' => 'TIC-9']);
     Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
 
-    $this->getJson('entry-suggestions')
+    $this->getJson('entry-suggestions?include=ticket')
         ->assertSuccessful()
-        ->assertJsonPath('data.0.attributes.ticketId', '10042')
-        ->assertJsonPath('data.0.attributes.ticketType', 'bug')
-        ->assertJsonPath('data.0.attributes.ticketTitle', 'Login fails on Safari');
+        ->assertJsonPath('data.0.relationships.ticket.data', ['id' => '10042', 'type' => 'tickets'])
+        ->assertJsonPath('included.0.id', '10042')
+        ->assertJsonPath('included.0.attributes', ['number' => 'TIC-9', 'title' => 'Login fails on Safari', 'ticketType' => 'bug']);
 });
 
 it('leaves out a suggestion without activities', function () {
