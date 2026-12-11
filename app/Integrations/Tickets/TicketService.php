@@ -13,9 +13,9 @@ use Illuminate\Support\Facades\Cache;
 
 class TicketService
 {
-    private const string CACHE_PREFIX = 'tickets.looked_up.';
+    private const string MISS_CACHE_PREFIX = 'tickets.miss.';
 
-    private const int HOURS_BETWEEN_LOOKUPS = 24;
+    private const int HOURS_A_TICKET_STAYS_CACHED = 24;
 
     public function __construct(private readonly TicketProviderRegistry $registry) {}
 
@@ -64,15 +64,18 @@ class TicketService
 
     public function hasCachedTicket(string $key): bool
     {
-        return Cache::has(self::CACHE_PREFIX.$key)
-            || KnownTicket::query()->where('number', $key)->exists();
+        return Cache::has(self::MISS_CACHE_PREFIX.$key)
+            || KnownTicket::query()
+                ->where('number', $key)
+                ->where('cached_at', '>', now()->subHours(self::HOURS_A_TICKET_STAYS_CACHED))
+                ->exists();
     }
 
     public function lookUpTicket(string $key): void
     {
-        Cache::put(self::CACHE_PREFIX.$key, true, now()->addHours(self::HOURS_BETWEEN_LOOKUPS));
-
-        $this->fetchTicketByKey($key);
+        if ($this->fetchTicketByKey($key) === null) {
+            Cache::put(self::MISS_CACHE_PREFIX.$key, true, now()->addHours(self::HOURS_A_TICKET_STAYS_CACHED));
+        }
     }
 
     public function findMappingByTicketKey(string $key): ?TicketMapping
@@ -106,6 +109,7 @@ class TicketService
                 'url' => $ticket->url,
                 'opened_at' => $ticket->opened_at,
                 'closed_at' => $ticket->closed_at,
+                'cached_at' => now(),
             ],
         );
     }

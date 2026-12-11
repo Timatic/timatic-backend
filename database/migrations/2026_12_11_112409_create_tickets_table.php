@@ -18,6 +18,7 @@ return new class extends Migration
             $table->text('url');
             $table->dateTime('opened_at');
             $table->dateTime('closed_at')->nullable();
+            $table->dateTime('cached_at');
             $table->timestamps();
         });
     }

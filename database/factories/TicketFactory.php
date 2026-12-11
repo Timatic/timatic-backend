@@ -25,6 +25,7 @@ class TicketFactory extends Factory
             'url' => $this->faker->url(),
             'opened_at' => now()->subDays(3),
             'closed_at' => null,
+            'cached_at' => now(),
         ];
     }
 }

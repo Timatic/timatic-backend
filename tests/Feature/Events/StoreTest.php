@@ -186,7 +186,7 @@ function eventRequestBody(array $attributes): array
     ];
 }
 
-it('looks up the ticket of an event when nobody looked it up before', function () {
+it('looks up the ticket of an event when it is not cached', function () {
     $this->loginUser(permissions: ['events.create']);
     Queue::fake();
 
@@ -212,10 +212,24 @@ it('asks the ticket system once a day at most for a ticket that stays unknown', 
         ->assertCreated();
 });
 
-it('does not look up a ticket that is already known', function () {
+it('looks up a ticket again when it was cached more than a day ago', function () {
     $this->loginUser(permissions: ['events.create']);
     Queue::fake();
-    Ticket::factory()->create(['number' => 'TIC-9']);
+    Ticket::factory()->create(['number' => 'TIC-9', 'cached_at' => now()->subHours(25)]);
+
+    $this->postJson(route('events.store'), eventRequestBody([
+        'source_id' => Source::factory()->create()->id,
+        'user_id' => User::factory()->create()->id,
+        'ticket_number' => 'TIC-9',
+    ]))->assertCreated();
+
+    expect(Queue::listenersPushed(LookUpTicketOfEvent::class)->pluck('uniqueId')->all())->toBe(['TIC-9']);
+});
+
+it('does not look up a ticket that was cached in the past day', function () {
+    $this->loginUser(permissions: ['events.create']);
+    Queue::fake();
+    Ticket::factory()->create(['number' => 'TIC-9', 'cached_at' => now()->subHours(23)]);
 
     $this->postJson(route('events.store'), eventRequestBody([
         'source_id' => Source::factory()->create()->id,

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $url
  * @property CarbonImmutable $opened_at
  * @property ?CarbonImmutable $closed_at
+ * @property CarbonImmutable $cached_at
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property ?Integration $integration
@@ -40,6 +41,7 @@ class Ticket extends Model
         'url',
         'opened_at',
         'closed_at',
+        'cached_at',
     ];
 
     public function toDataTransferObject(): TicketData
@@ -68,6 +70,7 @@ class Ticket extends Model
         return [
             'opened_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
+            'cached_at' => 'immutable_datetime',
         ];
     }
 }
