@@ -16,6 +16,10 @@ A suggestion is a proposed entry for one user on one day: one customer, and a ti
 - **Parts of one event end up in one suggestion**, recognised by the shared event, even when they were customerless. An event split by stronger evidence (see [activities](activities.md)) must not show up as three proposals. Test: `customerless parts of one split event bundle into one suggestion`.
 - **Minutes spent counts overlapping activities once.** Test: `overlapping activities are counted once in the minutes spent`.
 
+### Describing the ticket
+
+- **A suggestion describes its ticket as the ticket system last did.** The id, type and title belong to the ticket, not to the work on it, and sources differ in what they know: a commit arrives with the whole ticket, the browser extension and Claude Code only with its number. Every ticket fetched from a ticket system is therefore remembered under its number, together with the integration it came from (a disconnected ticket system takes its tickets along), and a suggestion offers what is remembered for its ticket number as its ticket, next to the id and type its own events knew. Which activities and suggestions a day has never depends on the ticket system, and a ticket learned later also describes the suggestions that were already there. A renamed ticket keeps its old title until it is fetched again, which the next event on it does after a day (see [events](events.md)); the entry form looks the ticket up and shows the current one. Tests: `includes the ticket of a suggestion as the ticket system last described it`, `resolves a bare issue reference in a commit message against the delivering repository`.
+
 ### Learning from an earlier booking
 
 - **A suggestion without a customer takes customer, budget and internal flag from the latest entry booked on any occurrence of the same sequence**, for example last week's instance of a recurring meeting. Stated assumption: a sequence belongs to one customer. A recurring meeting that alternates customers has not been seen, so the latest booking is the right teacher for every occurrence, including a past day rebuilt after a later booking. A suggestion that knows its customer ignores the sequence. Tests: `a customerless activity takes customer and budget from the previous entry of its event sequence`, `an activity with a customer of its own ignores the previous entry of its event sequence`.
@@ -28,5 +32,5 @@ A suggestion is a proposed entry for one user on one day: one customer, and a ti
 
 ## Where in the code
 
-- `app/Services/SuggestionProjector.php`, `app/Models/EntrySuggestion.php` (`addActivity`, `minutesSpent`), `app/Queries/PreviousBookingsOfSequences.php`, `app/Http/Controllers/Suggestions/EntrySuggestionController.php`
-- Tests: `tests/Unit/Services/SuggestionProjectorTest.php`, `tests/Unit/Models/EntrySuggestionTest.php`, `tests/Integration/Activity/RebuildUserDayTest.php`, `tests/Feature/EntrySuggestions/IndexTest.php`
+- `app/Services/SuggestionProjector.php`, `app/Models/EntrySuggestion.php` (`addActivity`, `minutesSpent`, `ticket`), `app/Models/Ticket.php`, `app/Integrations/Tickets/TicketService.php` (`fetchTicketByKey` remembers), `app/Queries/PreviousBookingsOfSequences.php`, `app/Http/Controllers/Suggestions/EntrySuggestionController.php`
+- Tests: `tests/Unit/Services/SuggestionProjectorTest.php`, `tests/Unit/Models/EntrySuggestionTest.php`, `tests/Integration/Activity/RebuildUserDayTest.php`, `tests/Feature/EntrySuggestions/IndexTest.php`, `tests/Integration/GitHub/TicketMatchingWebhookJobTest.php`

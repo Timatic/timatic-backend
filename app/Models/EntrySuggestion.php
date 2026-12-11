@@ -22,7 +22,6 @@ use Illuminate\Support\Collection;
  * @property ?string $customer_id
  * @property ?string $user_id
  * @property ?string $date
- * @property ?string $ticket_title
  * @property ?string $ticket_type
  * @property ?string $customer_name
  * @property ?int $budget_id
@@ -32,6 +31,7 @@ use Illuminate\Support\Collection;
  * @property ?User $user
  * @property Collection<int, Activity> $activities
  * @property ?Entry $entry
+ * @property ?Ticket $ticket
  */
 class EntrySuggestion extends Model
 {
@@ -47,7 +47,6 @@ class EntrySuggestion extends Model
         'customer_id',
         'user_id',
         'date',
-        'ticket_title',
         'ticket_type',
         'customer_name',
     ];
@@ -151,5 +150,13 @@ class EntrySuggestion extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Ticket, $this>
+     */
+    public function ticket(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class, 'ticket_number', 'number');
     }
 }
