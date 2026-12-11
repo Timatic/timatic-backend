@@ -62,10 +62,10 @@ class TicketService
         return null;
     }
 
-    public function isWorthLookingUp(string $key): bool
+    public function hasCachedTicket(string $key): bool
     {
-        return ! Cache::has(self::LOOKED_UP_CACHE_PREFIX.$key)
-            && KnownTicket::query()->where('number', $key)->doesntExist();
+        return Cache::has(self::LOOKED_UP_CACHE_PREFIX.$key)
+            || KnownTicket::query()->where('number', $key)->exists();
     }
 
     public function lookUpTicket(string $key): void

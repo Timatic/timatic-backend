@@ -17,7 +17,7 @@ class LookUpTicketOfEvent implements ShouldBeUnique, ShouldQueue
     {
         $ticketNumber = $created->getEvent()->ticket_number;
 
-        return $ticketNumber !== null && $this->ticketService->isWorthLookingUp($ticketNumber);
+        return $ticketNumber !== null && ! $this->ticketService->hasCachedTicket($ticketNumber);
     }
 
     public function uniqueId(EventCreated $created): string
