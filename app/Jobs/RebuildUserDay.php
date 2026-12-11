@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\DataTransferObjects\PreviousSequenceBooking;
+use App\DataTransferObjects\Ticket;
+use App\Integrations\Tickets\TicketService;
 use App\Models\Activity;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
@@ -17,10 +19,15 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
+
+    private const int FOUND_TICKET_CACHE_HOURS = 24;
+
+    private const int MISSING_TICKET_CACHE_HOURS = 1;
 
     public function __construct(
         public readonly int $userId,
@@ -32,7 +39,7 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return $this->userId.':'.$this->date;
     }
 
-    public function handle(ActivityProjector $activityProjector, SuggestionProjector $suggestionProjector, DatabaseManager $db): void
+    public function handle(ActivityProjector $activityProjector, SuggestionProjector $suggestionProjector, TicketService $ticketService, DatabaseManager $db): void
     {
         $day = Carbon::parse($this->date, config('timatic.preferred_timezone'))->startOfDay();
 
@@ -56,6 +63,7 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ->get();
 
         $activities = $activityProjector->project($events, $entries, $this->previousSequenceBookings($events));
+        $this->completeTicketDetails($activities, $ticketService);
         $suggestions = $suggestionProjector->project($activities, $dismissedSuggestions, $day);
 
         $db->transaction(function () use ($activities, $suggestions, $day) {
@@ -89,6 +97,45 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 startedAt: $entry->started_at,
             ))
             ->toBase();
+    }
+
+    /**
+     * @param  Collection<int, Activity>  $activities
+     */
+    private function completeTicketDetails(Collection $activities, TicketService $ticketService): void
+    {
+        foreach ($activities as $activity) {
+            $knowsItsTicket = $activity->ticket_id !== null && $activity->ticket_type !== null && $activity->ticket_title !== null;
+
+            if ($activity->ticket_number === null || $knowsItsTicket) {
+                continue;
+            }
+
+            $ticket = $this->lookUpTicket($ticketService, $activity->ticket_number);
+
+            if ($ticket === null) {
+                continue;
+            }
+
+            $activity->ticket_id ??= $ticket->id;
+            $activity->ticket_type ??= $ticket->type;
+            $activity->ticket_title ??= mb_substr($ticket->title, 0, 255);
+        }
+    }
+
+    private function lookUpTicket(TicketService $ticketService, string $ticketNumber): ?Ticket
+    {
+        $cacheKey = 'rebuild_user_day.ticket.'.$ticketNumber;
+        $cached = Cache::get($cacheKey);
+
+        if ($cached !== null) {
+            return $cached ?: null;
+        }
+
+        $ticket = rescue(fn () => $ticketService->fetchTicketByKey($ticketNumber));
+        Cache::put($cacheKey, $ticket ?? false, now()->addHours($ticket === null ? self::MISSING_TICKET_CACHE_HOURS : self::FOUND_TICKET_CACHE_HOURS));
+
+        return $ticket;
     }
 
     private function deleteProjectedState(CarbonInterface $day): void
