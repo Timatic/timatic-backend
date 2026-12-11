@@ -20,6 +20,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -111,7 +112,13 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 continue;
             }
 
-            $ticket = $this->lookUpTicket($ticketService, $activity->ticket_number);
+            try {
+                $ticket = $this->lookUpTicket($ticketService, $activity->ticket_number);
+            } catch (Throwable $exception) {
+                report($exception);
+
+                return;
+            }
 
             if ($ticket === null) {
                 continue;
@@ -132,8 +139,13 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return $cached ?: null;
         }
 
-        $ticket = rescue(fn () => $ticketService->fetchTicketByKey($ticketNumber));
-        Cache::put($cacheKey, $ticket ?? false, now()->addHours($ticket === null ? self::MISSING_TICKET_CACHE_HOURS : self::FOUND_TICKET_CACHE_HOURS));
+        $ticket = null;
+
+        try {
+            $ticket = $ticketService->fetchTicketByKey($ticketNumber);
+        } finally {
+            Cache::put($cacheKey, $ticket ?? false, now()->addHours($ticket === null ? self::MISSING_TICKET_CACHE_HOURS : self::FOUND_TICKET_CACHE_HOURS));
+        }
 
         return $ticket;
     }
