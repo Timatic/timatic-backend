@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use Closure;
 use Illuminate\Http\Request;
 
 /**
@@ -34,10 +35,19 @@ class EntrySuggestion extends JsonApiResource
     }
 
     /**
+     * @return array<string, Closure(): ?Ticket>
+     */
+    public function toCustomRelationships(Request $request): array
+    {
+        return [
+            'ticket' => fn () => $this->ticket === null ? null : Ticket::make($this->ticket->toDataTransferObject()),
+        ];
+    }
+
+    /**
      * @var array<string, class-string>
      */
     public array $relationships = [
         'activities' => Activity::class,
-        'ticket' => KnownTicket::class,
     ];
 }

@@ -63,7 +63,8 @@ it('resolves a bare issue reference in a commit message against the delivering r
         ->integration_id->toBe($integration->id)
         ->number->toBe('acme/api#42')
         ->type->toBe('issue')
-        ->title->toBe('Login fails on Safari');
+        ->title->toBe('Login fails on Safari')
+        ->url->toBe('https://github.com/acme/api/issues/42');
 });
 
 it('resolves a fully qualified issue key in a branch name', function () {

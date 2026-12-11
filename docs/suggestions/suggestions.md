@@ -32,5 +32,5 @@ A suggestion is a proposed entry for one user on one day: one customer, and a ti
 
 ## Where in the code
 
-- `app/Services/SuggestionProjector.php`, `app/Models/EntrySuggestion.php` (`addActivity`, `minutesSpent`, `ticket`), `app/Models/Ticket.php`, `app/Http/Resources/KnownTicket.php`, `app/Integrations/Tickets/TicketService.php` (`fetchTicketByKey` remembers), `app/Queries/PreviousBookingsOfSequences.php`, `app/Http/Controllers/Suggestions/EntrySuggestionController.php`
+- `app/Services/SuggestionProjector.php`, `app/Models/EntrySuggestion.php` (`addActivity`, `minutesSpent`, `ticket`), `app/Models/Ticket.php`, `app/Integrations/Tickets/TicketService.php` (`fetchTicketByKey` remembers), `app/Queries/PreviousBookingsOfSequences.php`, `app/Http/Controllers/Suggestions/EntrySuggestionController.php`
 - Tests: `tests/Unit/Services/SuggestionProjectorTest.php`, `tests/Unit/Models/EntrySuggestionTest.php`, `tests/Integration/Activity/RebuildUserDayTest.php`, `tests/Feature/EntrySuggestions/IndexTest.php`, `tests/Integration/GitHub/TicketMatchingWebhookJobTest.php`

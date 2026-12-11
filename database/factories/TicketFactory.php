@@ -22,6 +22,9 @@ class TicketFactory extends Factory
             'external_id' => (string) $this->faker->unique()->numberBetween(10000, 99999),
             'type' => 'issue',
             'title' => $this->faker->sentence(4),
+            'url' => $this->faker->url(),
+            'opened_at' => now()->subDays(3),
+            'closed_at' => null,
         ];
     }
 }

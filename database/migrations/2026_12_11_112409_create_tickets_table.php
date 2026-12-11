@@ -15,6 +15,9 @@ return new class extends Migration
             $table->string('external_id');
             $table->string('type');
             $table->text('title');
+            $table->text('url');
+            $table->dateTime('opened_at');
+            $table->dateTime('closed_at')->nullable();
             $table->timestamps();
         });
     }

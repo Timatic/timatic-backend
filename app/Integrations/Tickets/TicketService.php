@@ -103,6 +103,9 @@ class TicketService
                 'external_id' => $ticket->id,
                 'type' => $ticket->type,
                 'title' => $ticket->title,
+                'url' => $ticket->url,
+                'opened_at' => $ticket->created_at,
+                'closed_at' => $ticket->closed_at,
             ],
         );
     }
