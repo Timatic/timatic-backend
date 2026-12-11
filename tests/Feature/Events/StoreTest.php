@@ -2,7 +2,7 @@
 
 use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Integrations\Tickets\TicketService;
-use App\Jobs\LookUpTicket;
+use App\Listeners\LookUpTicketOfEvent;
 use App\Models\ApiToken;
 use App\Models\Customer;
 use App\Models\Event as TimeEvent;
@@ -10,6 +10,7 @@ use App\Models\EventType;
 use App\Models\Source;
 use App\Models\Ticket;
 use App\Models\User;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Carbon;
@@ -196,8 +197,7 @@ it('looks up the ticket of an event when nobody looked it up before', function (
         'ticket_number' => 'TIC-9',
     ]))->assertCreated();
 
-    Queue::assertPushedTimes(LookUpTicket::class, 1);
-    Queue::assertPushed(LookUpTicket::class, fn (LookUpTicket $job) => $job->ticketNumber === 'TIC-9');
+    Queue::assertPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->class === LookUpTicketOfEvent::class && $job->uniqueId === 'TIC-9');
 });
 
 it('asks the ticket system once an hour at most for a ticket that stays unknown', function () {
@@ -224,7 +224,7 @@ it('does not look up a ticket that is already known', function () {
         'ticket_number' => 'TIC-9',
     ]))->assertCreated();
 
-    Queue::assertNotPushed(LookUpTicket::class);
+    Queue::assertNotPushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->class === LookUpTicketOfEvent::class);
 });
 
 it('refuses an event that ends in the future', function () {
