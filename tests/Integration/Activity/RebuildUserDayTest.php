@@ -17,7 +17,7 @@ use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
-use function Pest\Laravel\mock;
+use function Pest\Laravel\partialMock;
 
 uses(RefreshDatabase::class);
 
@@ -86,7 +86,7 @@ test('a rebuild looks up once the ticket details no event carried', function () 
         'started_at' => Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 11:30', 'Europe/Amsterdam'),
     ]);
-    mock(TicketService::class)
+    partialMock(TicketService::class)
         ->shouldReceive('fetchTicketByKey')
         ->once()
         ->with('TIC-1')
@@ -129,7 +129,7 @@ test('a ticket system that fails is asked once and leaves the day rebuilt withou
         'started_at' => Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam'),
         'ended_at' => Carbon::parse('2026-07-16 11:30', 'Europe/Amsterdam'),
     ]);
-    mock(TicketService::class)
+    partialMock(TicketService::class)
         ->shouldReceive('fetchTicketByKey')
         ->once()
         ->andThrow(new RuntimeException('ticket system unreachable'));

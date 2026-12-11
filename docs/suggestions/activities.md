@@ -25,5 +25,5 @@ Events are processed in ascending weight, then by start time. Each event either 
 
 ## Where in the code
 
-- `app/Services/ActivityProjector.php` (chain gap, overlap subtraction), `app/Models/Activity.php`, `app/Jobs/RebuildUserDay.php` (ticket lookup)
+- `app/Services/ActivityProjector.php` (chain gap, overlap subtraction), `app/Models/Activity.php`, `app/Jobs/RebuildUserDay.php` (completes ticket details), `app/Integrations/Tickets/TicketService.php` (`cachedTicketByKey`)
 - Tests: `tests/Unit/Services/ActivityProjectorTest.php`, `tests/Integration/Activity/RebuildUserDayTest.php`

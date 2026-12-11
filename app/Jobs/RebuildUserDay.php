@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\DataTransferObjects\PreviousSequenceBooking;
-use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Activity;
 use App\Models\Entry;
@@ -19,16 +18,11 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
-
-    private const int FOUND_TICKET_CACHE_HOURS = 24;
-
-    private const int MISSING_TICKET_CACHE_HOURS = 1;
 
     public function __construct(
         public readonly int $userId,
@@ -113,7 +107,7 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
             }
 
             try {
-                $ticket = $this->lookUpTicket($ticketService, $activity->ticket_number);
+                $ticket = $ticketService->cachedTicketByKey($activity->ticket_number);
             } catch (Throwable $exception) {
                 report($exception);
 
@@ -128,26 +122,6 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $activity->ticket_type ??= $ticket->type;
             $activity->ticket_title ??= mb_substr($ticket->title, 0, 255);
         }
-    }
-
-    private function lookUpTicket(TicketService $ticketService, string $ticketNumber): ?Ticket
-    {
-        $cacheKey = 'rebuild_user_day.ticket.'.$ticketNumber;
-        $cached = Cache::get($cacheKey);
-
-        if ($cached !== null) {
-            return $cached ?: null;
-        }
-
-        $ticket = null;
-
-        try {
-            $ticket = $ticketService->fetchTicketByKey($ticketNumber);
-        } finally {
-            Cache::put($cacheKey, $ticket ?? false, now()->addHours($ticket === null ? self::MISSING_TICKET_CACHE_HOURS : self::FOUND_TICKET_CACHE_HOURS));
-        }
-
-        return $ticket;
     }
 
     private function deleteProjectedState(CarbonInterface $day): void
