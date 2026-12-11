@@ -1,5 +1,7 @@
 <?php
 
+use App\Integrations\Tickets\TicketProviderRegistry;
+use App\Integrations\Tickets\TicketService;
 use App\Jobs\LookUpTicket;
 use App\Models\ApiToken;
 use App\Models\Customer;
@@ -198,17 +200,17 @@ it('looks up the ticket of an event when nobody looked it up before', function (
     Queue::assertPushed(LookUpTicket::class, fn (LookUpTicket $job) => $job->ticketNumber === 'TIC-9');
 });
 
-it('looks up a ticket that stays unknown once an hour at most', function () {
+it('asks the ticket system once an hour at most for a ticket that stays unknown', function () {
     $this->loginUser(permissions: ['events.create']);
-    Queue::fake();
     $source = Source::factory()->create();
     $user = User::factory()->create();
+    $ticketService = Mockery::mock(TicketService::class, [app(TicketProviderRegistry::class)])->makePartial();
+    $ticketService->shouldReceive('fetchTicketByKey')->once()->with('TIC-9')->andReturnNull();
+    $this->instance(TicketService::class, $ticketService);
     $this->postJson(route('events.store'), eventRequestBody(['source_id' => $source->id, 'user_id' => $user->id, 'ticket_number' => 'TIC-9']));
 
     $this->postJson(route('events.store'), eventRequestBody(['source_id' => $source->id, 'user_id' => $user->id, 'ticket_number' => 'TIC-9']))
         ->assertCreated();
-
-    Queue::assertPushedTimes(LookUpTicket::class, 1);
 });
 
 it('does not look up a ticket that is already known', function () {

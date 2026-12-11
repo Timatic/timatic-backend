@@ -9,9 +9,14 @@ use App\Models\Integration;
 use App\Models\Ticket as KnownTicket;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class TicketService
 {
+    private const string LOOKED_UP_CACHE_PREFIX = 'tickets.looked_up.';
+
+    private const int HOURS_BETWEEN_LOOKUPS = 1;
+
     public function __construct(private readonly TicketProviderRegistry $registry) {}
 
     /** @return Collection<int, Ticket> */
@@ -55,6 +60,19 @@ class TicketService
         }
 
         return null;
+    }
+
+    public function isWorthLookingUp(string $key): bool
+    {
+        return ! Cache::has(self::LOOKED_UP_CACHE_PREFIX.$key)
+            && KnownTicket::query()->where('number', $key)->doesntExist();
+    }
+
+    public function lookUpTicket(string $key): void
+    {
+        Cache::put(self::LOOKED_UP_CACHE_PREFIX.$key, true, now()->addHours(self::HOURS_BETWEEN_LOOKUPS));
+
+        $this->fetchTicketByKey($key);
     }
 
     public function findMappingByTicketKey(string $key): ?TicketMapping
