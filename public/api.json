@@ -2116,7 +2116,7 @@
                     {
                         "name": "include",
                         "in": "query",
-                        "description": "Available includes are `activities`, `activities.events`, `activities.events.source`, `activities.events.eventType`. You can include multiple options by separating them with a comma.",
+                        "description": "Available includes are `activities`, `activities.events`, `activities.events.source`, `activities.events.eventType`, `ticket`. You can include multiple options by separating them with a comma.",
                         "schema": {
                             "type": "string"
                         }
@@ -2291,6 +2291,27 @@
                                                     },
                                                     {
                                                         "$ref": "#/components/schemas/EventType"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Ticket"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Customer"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/User"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Team"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Role"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Permission"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/TicketAction"
                                                     }
                                                 ]
                                             }
@@ -2363,6 +2384,27 @@
                                                     },
                                                     {
                                                         "$ref": "#/components/schemas/EventType"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Ticket"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Customer"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/User"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Team"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Role"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/Permission"
+                                                    },
+                                                    {
+                                                        "$ref": "#/components/schemas/TicketAction"
                                                     }
                                                 ]
                                             }
@@ -6723,12 +6765,6 @@
                                     "null"
                                 ]
                             },
-                            "ticketTitle": {
-                                "type": [
-                                    "string",
-                                    "null"
-                                ]
-                            },
                             "ticketType": {
                                 "type": [
                                     "string",
@@ -6784,6 +6820,30 @@
                                                 "type"
                                             ]
                                         }
+                                    }
+                                },
+                                "required": [
+                                    "data"
+                                ]
+                            },
+                            "ticket": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "type": {
+                                                "type": "string",
+                                                "const": "tickets"
+                                            }
+                                        },
+                                        "required": [
+                                            "id",
+                                            "type"
+                                        ]
                                     }
                                 },
                                 "required": [
