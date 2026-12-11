@@ -34,7 +34,7 @@ class EntrySuggestionController extends Controller implements HasMiddleware
 
     public function index(EntrySuggestionCollectionRequest $request): AnonymousResourceCollection
     {
-        $query = EntrySuggestion::query()->with('activities')->has('activities')->whereDoesntHave('entry');
+        $query = EntrySuggestion::query()->with(['activities', 'ticket'])->has('activities')->whereDoesntHave('entry');
 
         /** @var Authenticatable $user */
         $user = $request->user();

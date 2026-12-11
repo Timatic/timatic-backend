@@ -6,16 +6,12 @@ use App\DataTransferObjects\Ticket;
 use App\DataTransferObjects\TicketMapping;
 use App\Models\Customer;
 use App\Models\Integration;
+use App\Models\Ticket as KnownTicket;
 use App\Models\User;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 
 class TicketService
 {
-    private const int FOUND_TICKET_CACHE_HOURS = 24;
-
-    private const int MISSING_TICKET_CACHE_HOURS = 1;
-
     public function __construct(private readonly TicketProviderRegistry $registry) {}
 
     /** @return Collection<int, Ticket> */
@@ -52,31 +48,13 @@ class TicketService
             $ticket = $provider->fetchTicketByKey($key);
 
             if ($ticket !== null) {
+                $this->remember($ticket);
+
                 return $ticket;
             }
         }
 
         return null;
-    }
-
-    public function cachedTicketByKey(string $key): ?Ticket
-    {
-        $cacheKey = 'tickets.by_key.'.$key;
-        $cached = Cache::get($cacheKey);
-
-        if ($cached !== null) {
-            return $cached ?: null;
-        }
-
-        $ticket = null;
-
-        try {
-            $ticket = $this->fetchTicketByKey($key)?->withMapping(null, null);
-        } finally {
-            Cache::put($cacheKey, $ticket ?? false, now()->addHours($ticket === null ? self::MISSING_TICKET_CACHE_HOURS : self::FOUND_TICKET_CACHE_HOURS));
-        }
-
-        return $ticket;
     }
 
     public function findMappingByTicketKey(string $key): ?TicketMapping
@@ -96,6 +74,14 @@ class TicketService
     public function ticketKeyPatterns(): array
     {
         return array_map(fn ($class) => $class::ticketKeyPattern(), $this->registry->all());
+    }
+
+    private function remember(Ticket $ticket): void
+    {
+        KnownTicket::query()->updateOrCreate(
+            ['number' => $ticket->number],
+            ['external_id' => $ticket->id, 'type' => $ticket->type, 'title' => $ticket->title],
+        );
     }
 
     /** @return Collection<int, TicketProviderInterface> */

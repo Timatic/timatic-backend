@@ -1,16 +1,19 @@
 <?php
 
+use App\Jobs\LookUpTicket;
 use App\Models\ApiToken;
 use App\Models\Customer;
 use App\Models\Event as TimeEvent;
 use App\Models\EventType;
 use App\Models\Source;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Concerns\LoginUser;
 
@@ -180,6 +183,47 @@ function eventRequestBody(array $attributes): array
         ],
     ];
 }
+
+it('looks up the ticket of an event when nobody looked it up before', function () {
+    $this->loginUser(permissions: ['events.create']);
+    Queue::fake();
+
+    $this->postJson(route('events.store'), eventRequestBody([
+        'source_id' => Source::factory()->create()->id,
+        'user_id' => User::factory()->create()->id,
+        'ticket_number' => 'TIC-9',
+    ]))->assertCreated();
+
+    Queue::assertPushedTimes(LookUpTicket::class, 1);
+    Queue::assertPushed(LookUpTicket::class, fn (LookUpTicket $job) => $job->ticketNumber === 'TIC-9');
+});
+
+it('looks up a ticket that stays unknown once an hour at most', function () {
+    $this->loginUser(permissions: ['events.create']);
+    Queue::fake();
+    $source = Source::factory()->create();
+    $user = User::factory()->create();
+    $this->postJson(route('events.store'), eventRequestBody(['source_id' => $source->id, 'user_id' => $user->id, 'ticket_number' => 'TIC-9']));
+
+    $this->postJson(route('events.store'), eventRequestBody(['source_id' => $source->id, 'user_id' => $user->id, 'ticket_number' => 'TIC-9']))
+        ->assertCreated();
+
+    Queue::assertPushedTimes(LookUpTicket::class, 1);
+});
+
+it('does not look up a ticket that is already known', function () {
+    $this->loginUser(permissions: ['events.create']);
+    Queue::fake();
+    Ticket::factory()->create(['number' => 'TIC-9']);
+
+    $this->postJson(route('events.store'), eventRequestBody([
+        'source_id' => Source::factory()->create()->id,
+        'user_id' => User::factory()->create()->id,
+        'ticket_number' => 'TIC-9',
+    ]))->assertCreated();
+
+    Queue::assertNotPushed(LookUpTicket::class);
+});
 
 it('refuses an event that ends in the future', function () {
     $this->loginUser(permissions: ['events.create']);

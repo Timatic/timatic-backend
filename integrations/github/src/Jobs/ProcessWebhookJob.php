@@ -48,7 +48,6 @@ abstract class ProcessWebhookJob implements ShouldQueue
             'ticket_id' => $ticket?->id,
             'ticket_number' => $ticket?->number,
             'ticket_type' => $ticket?->type,
-            'ticket_title' => $ticket === null ? null : mb_substr($ticket->title, 0, 255),
         ];
 
         if ($externalId !== null) {

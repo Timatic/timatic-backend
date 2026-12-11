@@ -139,15 +139,11 @@ class ActivityProjector
         $customerId = $this->customerId($event);
 
         if ($newActivityPartsWithoutOverlap === [] && $customerId !== null) {
-            $coveringActivity = $this->activities
+            $this->activities
                 ->first(fn (Activity $activity) => $activity->customer_id === $customerId
                     && $activity->started_at->lt($event->ended_at)
-                    && $activity->ended_at->gt($event->effectiveStart()));
-
-            if ($coveringActivity !== null) {
-                $coveringActivity->events->push($event);
-                $this->adoptUnknownTicketDetails($coveringActivity, $event);
-            }
+                    && $activity->ended_at->gt($event->effectiveStart()))
+                ?->events->push($event);
         }
     }
 
@@ -245,7 +241,6 @@ class ActivityProjector
         $activity->ticket_id = $event->ticket_id;
         $activity->ticket_number = $event->ticket_number;
         $activity->ticket_type = $event->ticket_type;
-        $activity->ticket_title = $event->ticket_title;
         $activity->title = $event->title;
         $activity->description = $event->description;
         $activity->customer_id = $this->customerId($event);
@@ -260,7 +255,6 @@ class ActivityProjector
     private function appendEventToActivity(Activity $activity, Event $event): void
     {
         $activity->events->push($event);
-        $this->adoptUnknownTicketDetails($activity, $event);
 
         $timeOfEvent = $activity->replicate(except: ['started_at', 'ended_at']);
         $timeOfEvent->started_at = Carbon::instance($event->effectiveStart());
@@ -287,21 +281,9 @@ class ActivityProjector
             $kept->setRelation('events', $kept->events->concat($absorbed->events)->unique(null, true)->values());
             $kept->started_at = $kept->started_at->min($absorbed->started_at);
             $kept->ended_at = $kept->ended_at->max($absorbed->ended_at);
-            $this->adoptUnknownTicketDetails($kept, $absorbed);
             $this->activities = $this->activities->reject(fn (Activity $other) => $other === $absorbed)->values();
             $activity = $kept;
         }
-    }
-
-    private function adoptUnknownTicketDetails(Activity $activity, Activity|Event $sameWork): void
-    {
-        if ($sameWork->ticket_number === null || $sameWork->ticket_number !== $activity->ticket_number) {
-            return;
-        }
-
-        $activity->ticket_id ??= $sameWork->ticket_id;
-        $activity->ticket_type ??= $sameWork->ticket_type;
-        $activity->ticket_title ??= $sameWork->ticket_title;
     }
 
     private function isMergeable(Activity $activity, Activity $other): bool

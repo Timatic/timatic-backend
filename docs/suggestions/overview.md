@@ -7,7 +7,7 @@ Read this when you touch anything between an integration observing work and a us
 People forget to book hours. Timatic therefore collects signals of work from the tools people already use and turns them into proposed entries, so a day can be booked by accepting suggestions instead of reconstructing it from memory. What must stay true:
 
 - **One customer is never charged twice for a minute.** A booked entry settles its minutes for its customer, and between activities of one customer the strongest evidence decides. Two customers may both be charged when the user was multitasking.
-- **A day can always be rebuilt from its events.** Activities and open suggestions are a projection of the day's events, never hand-edited state; a user's decisions (accepting, dismissing) are the only state that survives a rebuild. Only how a ticket is described (its id, type and title) may come from the ticket system instead.
+- **A day can always be rebuilt from its events.** Activities and open suggestions are a projection of the day's events, never hand-edited state; a user's decisions (accepting, dismissing) are the only state that survives a rebuild.
 
 ```
 Source       where signals come from: an integration, the extension, a calendar

@@ -12,9 +12,13 @@ A suggestion is a proposed entry for one user on one day: one customer, and a ti
 
 - **Compatible means equal or unknown.** Activities of one customer chain in chronological order while ticket, budget and internal flag are each equal or unknown on one side; the first contradiction starts a new suggestion, unless the day already has a suggestion of that ticket (below). Customerless activities chain with nothing. Tests: `a null-ticket activity chains onto a ticketed one of the same customer on the same day`, `activities with conflicting budgets do not chain even without ticket numbers`, `internal and external activities on the same ticket get separate suggestions`, `customerless activities never bundle with each other`.
 - **All work on one ticket in a day is one suggestion.** An activity joins the day's earlier suggestion of its ticket when budget and internal flag don't contradict, even after work on another ticket in between; the user books a ticket once, not per stretch. Activities still split on another ticket (see [activities](activities.md)), suggestions don't. Test: `work on another ticket in between does not split a ticket into two suggestions`.
-- **Unknown becomes known from a later activity and is never overwritten.** Because of that, a ticketless activity cannot bridge two differently-ticketed ones: by the second ticket the suggestion already knows its own. Tests: `a suggestion takes the ticket id, type and title from a later activity on the same ticket`, `a ticketless activity does not bridge two differently-ticketed activities`.
+- **Unknown becomes known from a later activity and is never overwritten.** Because of that, a ticketless activity cannot bridge two differently-ticketed ones: by the second ticket the suggestion already knows its own. Tests: `a suggestion takes the ticket id and type from a later activity on the same ticket`, `a ticketless activity does not bridge two differently-ticketed activities`.
 - **Parts of one event end up in one suggestion**, recognised by the shared event, even when they were customerless. An event split by stronger evidence (see [activities](activities.md)) must not show up as three proposals. Test: `customerless parts of one split event bundle into one suggestion`.
 - **Minutes spent counts overlapping activities once.** Test: `overlapping activities are counted once in the minutes spent`.
+
+### Describing the ticket
+
+- **A suggestion describes its ticket as the ticket system last did.** The id, type and title belong to the ticket, not to the work on it, and sources differ in what they know: a commit arrives with the whole ticket, the browser extension and Claude Code only with its number. Every ticket fetched from a ticket system is therefore remembered under its number, and a suggestion shows what is remembered for its ticket number. Which activities and suggestions a day has never depends on the ticket system, and a ticket learned later also describes the suggestions that were already there. A renamed ticket keeps its old title until a source fetches it again; the entry form looks the ticket up and shows the current one. Tests: `describes the ticket of a suggestion as the ticket system last did`, `resolves a bare issue reference in a commit message against the delivering repository`.
 
 ### Learning from an earlier booking
 
@@ -28,5 +32,5 @@ A suggestion is a proposed entry for one user on one day: one customer, and a ti
 
 ## Where in the code
 
-- `app/Services/SuggestionProjector.php`, `app/Models/EntrySuggestion.php` (`addActivity`, `minutesSpent`), `app/Queries/PreviousBookingsOfSequences.php`, `app/Http/Controllers/Suggestions/EntrySuggestionController.php`
-- Tests: `tests/Unit/Services/SuggestionProjectorTest.php`, `tests/Unit/Models/EntrySuggestionTest.php`, `tests/Integration/Activity/RebuildUserDayTest.php`, `tests/Feature/EntrySuggestions/IndexTest.php`
+- `app/Services/SuggestionProjector.php`, `app/Models/EntrySuggestion.php` (`addActivity`, `minutesSpent`, `ticket`), `app/Models/Ticket.php`, `app/Integrations/Tickets/TicketService.php` (`fetchTicketByKey` remembers), `app/Queries/PreviousBookingsOfSequences.php`, `app/Http/Controllers/Suggestions/EntrySuggestionController.php`
+- Tests: `tests/Unit/Services/SuggestionProjectorTest.php`, `tests/Unit/Models/EntrySuggestionTest.php`, `tests/Integration/Activity/RebuildUserDayTest.php`, `tests/Feature/EntrySuggestions/IndexTest.php`, `tests/Integration/GitHub/TicketMatchingWebhookJobTest.php`

@@ -1,8 +1,6 @@
 <?php
 
-use App\DataTransferObjects\Ticket;
 use App\Events\EventCreated;
-use App\Integrations\Tickets\TicketService;
 use App\Jobs\RebuildUserDay;
 use App\Models\Activity;
 use App\Models\Budget;
@@ -14,10 +12,7 @@ use App\Models\EventType;
 use App\Models\Source;
 use App\Models\User;
 use Carbon\Carbon;
-use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-
-use function Pest\Laravel\partialMock;
 
 uses(RefreshDatabase::class);
 
@@ -42,103 +37,6 @@ test('rebuilding a day projects activities and suggestions from its events', fun
         ->and($activity->entry_suggestion_id)->toBe($suggestion->id)
         ->and($suggestion->date)->toBe('2026-07-16')
         ->and($event->fresh()->activities->pluck('id')->all())->toBe([$activity->id]);
-});
-
-test('a suggestion knows the title of its ticket from the event that carried it', function () {
-    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
-    $user = User::factory()->create();
-    Event::factory()->create([
-        'user_id' => $user->id,
-        'customer_id' => 'customerX',
-        'ticket_number' => 'TIC-1',
-        'ticket_title' => 'Login fails on Safari',
-        'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
-        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
-        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
-    ]);
-
-    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
-
-    expect(EntrySuggestion::sole()->ticket_title)->toBe('Login fails on Safari');
-});
-
-test('a rebuild looks up once the ticket details no event carried', function () {
-    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
-    $user = User::factory()->create();
-    $eventTypeId = EventType::factory()->create(['weight' => 1])->id;
-    Event::factory()->create([
-        'user_id' => $user->id,
-        'customer_id' => 'customerX',
-        'ticket_id' => null,
-        'ticket_number' => 'TIC-1',
-        'ticket_type' => null,
-        'event_type_id' => $eventTypeId,
-        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
-        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
-    ]);
-    Event::factory()->create([
-        'user_id' => $user->id,
-        'customer_id' => 'customerX',
-        'ticket_id' => null,
-        'ticket_number' => 'TIC-1',
-        'ticket_type' => null,
-        'event_type_id' => $eventTypeId,
-        'started_at' => Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam'),
-        'ended_at' => Carbon::parse('2026-07-16 11:30', 'Europe/Amsterdam'),
-    ]);
-    partialMock(TicketService::class)
-        ->shouldReceive('fetchTicketByKey')
-        ->once()
-        ->with('TIC-1')
-        ->andReturn(new Ticket(
-            type: 'Story',
-            id: '10001',
-            number: 'TIC-1',
-            title: 'Login fails on Safari',
-            created_at: CarbonImmutable::parse('2026-07-01'),
-            closed_at: null,
-            url: 'https://tickets.example/TIC-1',
-        ));
-
-    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
-
-    expect(Activity::query()->pluck('ticket_title')->all())->toBe(['Login fails on Safari', 'Login fails on Safari'])
-        ->and(EntrySuggestion::sole())
-        ->ticket_id->toBe('10001')
-        ->ticket_type->toBe('Story')
-        ->ticket_title->toBe('Login fails on Safari');
-});
-
-test('a ticket system that fails is asked once and leaves the day rebuilt without ticket details', function () {
-    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
-    $user = User::factory()->create();
-    $eventTypeId = EventType::factory()->create(['weight' => 1])->id;
-    Event::factory()->create([
-        'user_id' => $user->id,
-        'customer_id' => 'customerX',
-        'ticket_number' => 'TIC-1',
-        'event_type_id' => $eventTypeId,
-        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
-        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
-    ]);
-    Event::factory()->create([
-        'user_id' => $user->id,
-        'customer_id' => 'customerX',
-        'ticket_number' => 'TIC-2',
-        'event_type_id' => $eventTypeId,
-        'started_at' => Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam'),
-        'ended_at' => Carbon::parse('2026-07-16 11:30', 'Europe/Amsterdam'),
-    ]);
-    partialMock(TicketService::class)
-        ->shouldReceive('fetchTicketByKey')
-        ->once()
-        ->andThrow(new RuntimeException('ticket system unreachable'));
-
-    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
-
-    expect(EntrySuggestion::query()->orderBy('ticket_number')->get())
-        ->toHaveCount(2)
-        ->pluck('ticket_title')->all()->toBe([null, null]);
 });
 
 test('rebuilding replaces the previous activities and force-deletes open suggestions of the day', function () {

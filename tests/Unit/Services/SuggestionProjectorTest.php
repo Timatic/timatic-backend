@@ -206,7 +206,7 @@ test('a ticketed activity and a budgeted activity chain into a suggestion with b
         ->and($suggestions[0]->budget_id)->toBe(7);
 });
 
-test('a suggestion takes the ticket id, type and title from a later activity on the same ticket', function () {
+test('a suggestion takes the ticket id and type from a later activity on the same ticket', function () {
     $ticketNumberOnly = new Activity;
     $ticketNumberOnly->user_id = 1;
     $ticketNumberOnly->customer_id = 'customerX';
@@ -220,7 +220,6 @@ test('a suggestion takes the ticket id, type and title from a later activity on 
     $fullTicket->ticket_id = '10001';
     $fullTicket->ticket_number = 'TIC-1';
     $fullTicket->ticket_type = 'jira';
-    $fullTicket->ticket_title = 'Login fails on Safari';
     $fullTicket->is_internal = false;
     $fullTicket->started_at = Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam');
     $fullTicket->ended_at = Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam');
@@ -233,8 +232,7 @@ test('a suggestion takes the ticket id, type and title from a later activity on 
 
     expect($suggestions)->toHaveCount(1)
         ->and($suggestions[0]->ticket_id)->toBe('10001')
-        ->and($suggestions[0]->ticket_type)->toBe('jira')
-        ->and($suggestions[0]->ticket_title)->toBe('Login fails on Safari');
+        ->and($suggestions[0]->ticket_type)->toBe('jira');
 });
 
 test('activities with conflicting budgets do not chain even without ticket numbers', function () {
