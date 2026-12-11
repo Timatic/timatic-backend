@@ -57,7 +57,8 @@ it('resolves a bare issue reference in a commit message against the delivering r
 
     expect(Event::sole())
         ->ticket_number->toBe('acme/api#42')
-        ->ticket_type->toBe('issue');
+        ->ticket_type->toBe('issue')
+        ->ticket_title->toBe('Login fails on Safari');
 });
 
 it('resolves a fully qualified issue key in a branch name', function () {

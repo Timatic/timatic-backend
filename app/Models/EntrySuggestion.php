@@ -99,6 +99,7 @@ class EntrySuggestion extends Model
         $this->ticket_id ??= $activity->ticket_id;
         $this->ticket_number ??= $activity->ticket_number;
         $this->ticket_type ??= $activity->ticket_type;
+        $this->ticket_title ??= $activity->ticket_title;
     }
 
     /**

@@ -39,6 +39,24 @@ test('rebuilding a day projects activities and suggestions from its events', fun
         ->and($event->fresh()->activities->pluck('id')->all())->toBe([$activity->id]);
 });
 
+test('a suggestion knows the title of its ticket from the event that carried it', function () {
+    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
+    $user = User::factory()->create();
+    Event::factory()->create([
+        'user_id' => $user->id,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'ticket_title' => 'Login fails on Safari',
+        'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
+        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
+    ]);
+
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+
+    expect(EntrySuggestion::sole()->ticket_title)->toBe('Login fails on Safari');
+});
+
 test('rebuilding replaces the previous activities and force-deletes open suggestions of the day', function () {
     Illuminate\Support\Facades\Event::fake([EventCreated::class]);
     $user = User::factory()->create();

@@ -21,6 +21,7 @@ use Illuminate\Support\Collection;
  * @property ?string $ticket_id
  * @property ?string $ticket_number
  * @property ?string $ticket_type
+ * @property ?string $ticket_title
  * @property ?string $title
  * @property ?string $description
  * @property ?string $customer_id
