@@ -98,7 +98,12 @@ class TicketService
     {
         KnownTicket::query()->updateOrCreate(
             ['number' => $ticket->number],
-            ['integration_id' => $integrationId, 'external_id' => $ticket->id, 'type' => $ticket->type, 'title' => $ticket->title],
+            [
+                'integration_id' => $integrationId,
+                'external_id' => $ticket->id,
+                'type' => $ticket->type,
+                'title' => $ticket->title,
+            ],
         );
     }
 
