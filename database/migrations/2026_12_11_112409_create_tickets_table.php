@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('tickets', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('integration_id')->constrained()->cascadeOnDelete();
             $table->string('number')->unique();
             $table->string('external_id');
             $table->string('type');

@@ -60,6 +60,7 @@ it('resolves a bare issue reference in a commit message against the delivering r
         ->ticket_number->toBe('acme/api#42')
         ->ticket_type->toBe('issue')
         ->and(Ticket::sole())
+        ->integration_id->toBe($integration->id)
         ->number->toBe('acme/api#42')
         ->type->toBe('issue')
         ->title->toBe('Login fails on Safari');

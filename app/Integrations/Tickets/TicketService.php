@@ -49,11 +49,11 @@ class TicketService
         $providers = $this->providersMatching($key)
             ->whenEmpty(fn () => $this->resolveProviders());
 
-        foreach ($providers as $provider) {
+        foreach ($providers as $integrationId => $provider) {
             $ticket = $provider->fetchTicketByKey($key);
 
             if ($ticket !== null) {
-                $this->remember($ticket);
+                $this->remember($ticket, $integrationId);
 
                 return $ticket;
             }
@@ -94,11 +94,11 @@ class TicketService
         return array_map(fn ($class) => $class::ticketKeyPattern(), $this->registry->all());
     }
 
-    private function remember(Ticket $ticket): void
+    private function remember(Ticket $ticket, int $integrationId): void
     {
         KnownTicket::query()->updateOrCreate(
             ['number' => $ticket->number],
-            ['external_id' => $ticket->id, 'type' => $ticket->type, 'title' => $ticket->title],
+            ['integration_id' => $integrationId, 'external_id' => $ticket->id, 'type' => $ticket->type, 'title' => $ticket->title],
         );
     }
 
@@ -113,9 +113,9 @@ class TicketService
     private function resolveProviders(): Collection
     {
         return collect(Integration::whereIn('type', array_keys($this->registry->all()))->get())
-            ->map(fn (Integration $integration) => $this->registry->makeProvider(
+            ->mapWithKeys(fn (Integration $integration) => [$integration->id => $this->registry->makeProvider(
                 $integration->type,
                 [...($integration->config ?? []), 'integration_id' => $integration->id],
-            ));
+            )]);
     }
 }
