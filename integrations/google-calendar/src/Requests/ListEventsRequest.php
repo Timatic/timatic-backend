@@ -34,8 +34,8 @@ class ListEventsRequest extends Request
     }
 
     /**
-     * A cancelled event and one without a start time carry nothing a time entry could be made from,
-     * so they never become a CalendarEvent in the first place.
+     * A cancelled event, one without a start time and one that marks absence or a working location
+     * carry nothing a time entry could be made from, so they never become a CalendarEvent in the first place.
      *
      * @return Collection<int, CalendarEvent>
      */
@@ -46,6 +46,7 @@ class ListEventsRequest extends Request
 
         return new Collection($items)
             ->reject(fn (array $item): bool => ($item['status'] ?? '') === 'cancelled')
+            ->reject(fn (array $item): bool => in_array($item['eventType'] ?? 'default', ['outOfOffice', 'workingLocation'], true))
             ->filter(fn (array $item): bool => isset($item['start']['dateTime']))
             ->map(fn (array $item): CalendarEvent => CalendarEvent::fromApiResponse($item))
             ->values();
