@@ -4,9 +4,11 @@ use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Integrations\Tickets\TicketService;
 use App\Listeners\LookUpTicketOfEvent;
 use App\Models\ApiToken;
+use App\Models\Budget;
 use App\Models\Customer;
 use App\Models\Event as TimeEvent;
 use App\Models\EventType;
+use App\Models\Integration;
 use App\Models\Source;
 use App\Models\Ticket;
 use App\Models\User;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Concerns\LoginUser;
+use Timatic\Jira\Models\ProjectMapping;
 
 uses(LoginUser::class);
 
@@ -185,6 +188,25 @@ function eventRequestBody(array $attributes): array
         ],
     ];
 }
+
+it('takes the ticket and its customer from the title of an event sent without a ticket', function () {
+    $this->loginUser(permissions: ['events.create']);
+    Queue::fake();
+    $budget = Budget::factory()->create();
+    ProjectMapping::create(['integration_id' => Integration::factory()->create(['type' => 'jira'])->id, 'project_key' => 'ACME', 'project_name' => 'Acme', 'customer_id' => $budget->customer_id, 'budget_id' => $budget->id, 'is_archived' => false]);
+
+    $this->postJson(route('events.store'), eventRequestBody([
+        'source_id' => Source::factory()->create()->id,
+        'user_id' => User::factory()->create()->id,
+        'title' => '[ACME-12] Login fails on Safari - Jira',
+        'ticket_number' => null,
+    ]))->assertCreated();
+
+    expect(TimeEvent::sole())
+        ->ticket_number->toBe('ACME-12')
+        ->customer_id->toEqual($budget->customer_id)
+        ->budget_id->toEqual($budget->id);
+});
 
 it('looks up the ticket of an event when it is not cached', function () {
     $this->loginUser(permissions: ['events.create']);

@@ -54,7 +54,15 @@ class EventController extends Controller implements HasMiddleware
 
         $ticketNumber = Arr::get($attributes, 'ticket_number');
 
-        if (is_string($ticketNumber) && $ticketNumber !== '') {
+        if (! is_string($ticketNumber) || $ticketNumber === '') {
+            $ticketNumber = $ticketService->findTicketKeyInText(
+                (string) Arr::get($attributes, 'title'),
+                (string) Arr::get($attributes, 'description'),
+            );
+            $attributes['ticket_number'] = $ticketNumber;
+        }
+
+        if ($ticketNumber !== null) {
             $mapping = $ticketService->findMappingByTicketKey($ticketNumber);
 
             // A ticket belongs to one customer, so its mapping wins; a sent budget only survives when it belongs to that customer.
