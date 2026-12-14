@@ -69,3 +69,16 @@ it('fetches a work item with its comments', function () {
         ->and($ticket->actions->map(fn ($action) => [$action->id, $action->text, $action->personEmail])->all())
         ->toBe([['comment-7', 'Reproduced on staging', 'jan@contoso.com']]);
 });
+
+it('finds no tickets while Azure DevOps refuses to sign Timatic in', function () {
+    config(['services.azure' => ['tenant' => 'tenant-1', 'client_id' => 'client-1', 'client_secret' => 'wrong']]);
+    $integration = Integration::create(['title' => 'Azure DevOps', 'type' => 'azure-devops', 'config' => ['organization' => 'contoso']]);
+    $customer = Customer::factory()->create();
+    ProjectMapping::create(['integration_id' => $integration->id, 'project_id' => 'p-1', 'project_name' => 'Webshop', 'customer_id' => $customer->id]);
+    MockClient::global([
+        GetClientCredentialsTokenRequest::class => MockResponse::make(['error' => 'invalid_client'], 401),
+    ]);
+
+    expect(app(TicketService::class)->searchTickets($customer, 'checkout', null))->toBeEmpty()
+        ->and(app(TicketService::class)->findMappingByTicketKey('AB#42'))->toBeNull();
+});

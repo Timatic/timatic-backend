@@ -31,12 +31,7 @@ final class GitProvider implements GitProviderInterface
         return ['dev.azure.com', 'ssh.dev.azure.com', 'vs-ssh.visualstudio.com'];
     }
 
-    /**
-     * Splits https://dev.azure.com/{org}/{project}/_git/{repo} and git@ssh.dev.azure.com:v3/{org}/{project}/{repo};
-     * a repository named after its project leaves the project out of the https url.
-     *
-     * @return ?array{organization: string, project: string, repository: string}
-     */
+    /** @return ?array{organization: string, project: string, repository: string} */
     public static function parseRemotePath(string $path): ?array
     {
         $segments = array_values(array_filter(array_map(rawurldecode(...), explode('/', $path)), fn (string $segment) => $segment !== ''));

@@ -13,7 +13,6 @@ class ProcessWorkItemCommentWebhookJob extends ProcessWebhookJob
     {
         $fields = $this->resource()['fields'] ?? [];
 
-        // System.ChangedBy reads "Display Name <name@example.com>"
         preg_match('/<([^>]+)>/', (string) ($fields['System.ChangedBy'] ?? ''), $matches);
         $user = $this->userForEmail($matches[1] ?? null);
         $workItemId = (int) ($this->resource()['id'] ?? 0);

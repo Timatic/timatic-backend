@@ -8,9 +8,6 @@ use Saloon\Helpers\OAuth2\OAuthConfig;
 use Saloon\Http\Connector as SaloonConnector;
 use Saloon\Traits\OAuth2\ClientCredentialsGrant;
 
-/**
- * Signs Timatic in to Azure DevOps as the service principal of the Entra app it already uses for logging in.
- */
 class TokenConnector extends SaloonConnector
 {
     use ClientCredentialsGrant;

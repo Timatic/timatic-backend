@@ -21,7 +21,7 @@ class WebhookController extends Controller
     public const array EVENT_TYPES = [
         'git.push' => ProcessPushWebhookJob::class,
         'git.pullrequest.created' => ProcessPullRequestWebhookJob::class,
-        'git.pullrequest.merged' => ProcessPullRequestWebhookJob::class,
+        'git.pullrequest.updated' => ProcessPullRequestWebhookJob::class,
         'ms.vss-code.git-pullrequest-comment-event' => ProcessPullRequestCommentWebhookJob::class,
         'workitem.commented' => ProcessWorkItemCommentWebhookJob::class,
     ];

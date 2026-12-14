@@ -11,6 +11,8 @@ use App\Integrations\Tickets\TicketProviderInterface;
 use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Saloon\Exceptions\SaloonException;
+use Saloon\Http\Request;
 use Timatic\AzureDevOps\DataTransferObjects\AzureDevOpsComment;
 use Timatic\AzureDevOps\DataTransferObjects\AzureDevOpsWorkItem;
 use Timatic\AzureDevOps\Models\ProjectMapping;
@@ -81,22 +83,18 @@ final class TicketProvider implements TicketProviderInterface
             $conditions[] = '[System.AssignedTo] = '.$this->quote($user->email);
         }
 
-        $response = $this->connector()->send(new QueryWorkItemIdsRequest(
+        /** @var array<int, int> $ids */
+        $ids = $this->send(new QueryWorkItemIdsRequest(
             'SELECT [System.Id] FROM WorkItems WHERE '.implode(' AND ', $conditions).' ORDER BY [System.ChangedDate] DESC',
             self::SEARCH_LIMIT,
-        ));
-
-        /** @var list<int> $ids */
-        $ids = $response->failed() ? [] : $response->dto();
+        )) ?? [];
 
         if ($ids === []) {
             return new Collection;
         }
 
-        $response = $this->connector()->send(new GetWorkItemsRequest($ids));
-
-        /** @var list<AzureDevOpsWorkItem> $workItems */
-        $workItems = $response->failed() ? [] : $response->dto();
+        /** @var array<int, AzureDevOpsWorkItem> $workItems */
+        $workItems = $this->send(new GetWorkItemsRequest($ids)) ?? [];
 
         return collect($workItems)->map(fn (AzureDevOpsWorkItem $workItem) => $this->mapToTicket($workItem));
     }
@@ -116,10 +114,8 @@ final class TicketProvider implements TicketProviderInterface
             return null;
         }
 
-        $response = $this->connector()->send(new GetWorkItemCommentsRequest($workItem->projectName, $workItem->id));
-
-        /** @var list<AzureDevOpsComment> $comments */
-        $comments = $response->failed() ? [] : $response->dto();
+        /** @var array<int, AzureDevOpsComment> $comments */
+        $comments = $this->send(new GetWorkItemCommentsRequest($workItem->projectName, $workItem->id)) ?? [];
 
         return $this->mapToTicket($workItem, collect($comments)
             ->filter(fn (AzureDevOpsComment $comment) => $comment->text !== '')
@@ -150,9 +146,7 @@ final class TicketProvider implements TicketProviderInterface
             return null;
         }
 
-        $response = $this->connector()->send(new GetWorkItemRequest($workItemId));
-
-        return $response->failed() ? null : $response->dto();
+        return $this->send(new GetWorkItemRequest($workItemId));
     }
 
     /** @param Collection<int, TicketAction> $actions */
@@ -175,6 +169,20 @@ final class TicketProvider implements TicketProviderInterface
         );
 
         return $ticket->withMapping($mapping?->customer_id, $mapping?->budget_id);
+    }
+
+    /**
+     * An unreachable Azure DevOps answers as if it knew nothing, so ticket search of the other integrations and incoming events go on.
+     */
+    private function send(Request $request): mixed
+    {
+        try {
+            $response = $this->connector()->send($request);
+        } catch (SaloonException) {
+            return null;
+        }
+
+        return $response->failed() ? null : $response->dto();
     }
 
     private function quote(string $value): string

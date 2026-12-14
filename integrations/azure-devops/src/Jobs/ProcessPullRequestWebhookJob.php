@@ -11,16 +11,24 @@ class ProcessPullRequestWebhookJob extends ProcessWebhookJob
     public function handle(TicketService $ticketService): void
     {
         $pullRequest = $this->resource();
-        $isMerged = ($this->payload['eventType'] ?? null) === 'git.pullrequest.merged';
-        $user = $this->userForEmail($isMerged
-            ? ($pullRequest['closedBy']['uniqueName'] ?? $pullRequest['createdBy']['uniqueName'] ?? null)
-            : ($pullRequest['createdBy']['uniqueName'] ?? null));
+        $isCreated = ($this->payload['eventType'] ?? null) === 'git.pullrequest.created';
 
-        if ($user === null) {
+        // An update fires for every push, vote and reviewer too; only a closing update is work worth recording
+        $eventTypeId = match (true) {
+            $isCreated => 'pr_opened',
+            ($pullRequest['status'] ?? null) === 'completed' => 'pr_merged',
+            ($pullRequest['status'] ?? null) === 'abandoned' => 'pr_declined',
+            default => null,
+        };
+
+        $user = $this->userForEmail($isCreated
+            ? ($pullRequest['createdBy']['uniqueName'] ?? null)
+            : ($pullRequest['closedBy']['uniqueName'] ?? $pullRequest['createdBy']['uniqueName'] ?? null));
+
+        if ($eventTypeId === null || $user === null) {
             return;
         }
 
-        $eventTypeId = $isMerged ? 'pr_merged' : 'pr_opened';
         $title = (string) ($pullRequest['title'] ?? '');
         $branchName = str_replace('refs/heads/', '', (string) ($pullRequest['sourceRefName'] ?? ''));
 
@@ -28,7 +36,7 @@ class ProcessPullRequestWebhookJob extends ProcessWebhookJob
             user: $user,
             eventTypeId: $eventTypeId,
             title: $title,
-            timestamp: $this->parseTimestamp($isMerged ? ($pullRequest['closedDate'] ?? null) : ($pullRequest['creationDate'] ?? null)),
+            timestamp: $this->parseTimestamp($isCreated ? ($pullRequest['creationDate'] ?? null) : ($pullRequest['closedDate'] ?? null)),
             ticket: $this->findTicket($ticketService, ...array_filter([$title, (string) ($pullRequest['description'] ?? ''), $branchName])),
             externalId: 'pr:'.$eventTypeId.':'.($pullRequest['repository']['id'] ?? '').':'.($pullRequest['pullRequestId'] ?? ''),
         );

@@ -23,6 +23,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Saloon\Exceptions\Request\RequestException;
+use Saloon\Exceptions\SaloonException;
 use Timatic\AzureDevOps\ApiCredentials;
 use Timatic\AzureDevOps\Connector;
 use Timatic\AzureDevOps\DataTransferObjects\AzureDevOpsRepository;
@@ -165,10 +166,10 @@ class RepositoryMappingPage extends Page implements HasTable
         try {
             /** @var list<AzureDevOpsRepository> $repositories */
             $repositories = (new Connector($this->credentials()))->send(new GetRepositoriesRequest)->throw()->dto();
-        } catch (RequestException $exception) {
+        } catch (SaloonException $exception) {
             Notification::make()
                 ->title(__('azure-devops::azure-devops.common.sync_failed_title'))
-                ->body($exception->getResponse()->json('message') ?? $exception->getMessage())
+                ->body($exception instanceof RequestException ? ($exception->getResponse()->json('message') ?? $exception->getMessage()) : $exception->getMessage())
                 ->warning()
                 ->send();
 

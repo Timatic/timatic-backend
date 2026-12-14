@@ -17,7 +17,7 @@ class GetWorkItemsRequest extends Request implements HasBody
 
     protected Method $method = Method::POST;
 
-    /** @param list<int> $ids at most 200 */
+    /** @param array<int, int> $ids at most 200 */
     public function __construct(private readonly array $ids) {}
 
     public function resolveEndpoint(): string

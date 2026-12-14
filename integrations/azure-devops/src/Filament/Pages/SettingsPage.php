@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Saloon\Exceptions\Request\RequestException;
+use Saloon\Exceptions\SaloonException;
 use Timatic\AzureDevOps\ApiCredentials;
 use Timatic\AzureDevOps\Connector;
 use Timatic\AzureDevOps\Http\Controllers\WebhookController;
@@ -147,6 +148,8 @@ class SettingsPage extends Page
             }
         } catch (RequestException $exception) {
             $failure = $exception->getResponse()->json('message') ?? $exception->getMessage();
+        } catch (SaloonException $exception) {
+            $failure = $exception->getMessage();
         }
 
         // The subscriptions made before a failure are kept, so the next attempt removes them first
@@ -177,8 +180,11 @@ class SettingsPage extends Page
         $connector = $this->connector($integration);
 
         foreach ($integration->config['subscription_ids'] ?? [] as $subscriptionId) {
-            // A subscription removed in Azure DevOps answers 404, which is just as good
-            $connector->send(new DeleteSubscriptionRequest($subscriptionId));
+            try {
+                $connector->send(new DeleteSubscriptionRequest($subscriptionId));
+            } catch (SaloonException) {
+                // A subscription Azure DevOps cannot remove now must not keep the integration from being deleted
+            }
         }
 
         $integration->update(['config' => Arr::except($integration->config ?? [], ['subscription_ids'])]);

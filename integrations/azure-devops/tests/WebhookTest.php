@@ -89,3 +89,26 @@ it('turns a work item comment into an event for its commenter', function () {
         'ticket_id' => 'AB#42',
     ]);
 });
+
+it('records a merge only from the update that completes a pull request', function () {
+    $integration = Integration::create(['title' => 'Azure DevOps', 'type' => 'azure-devops', 'config' => ['organization' => 'contoso', 'webhook_secret' => 'secret']]);
+    $user = User::factory()->create(['email' => 'jan@contoso.com']);
+    $pullRequest = [
+        'pullRequestId' => 9,
+        'title' => 'Faster checkout',
+        'sourceRefName' => 'refs/heads/feature/checkout',
+        'createdBy' => ['uniqueName' => 'jan@contoso.com'],
+        'closedDate' => '2026-12-14T12:00:00Z',
+        'repository' => ['id' => 'r-1', 'name' => 'api'],
+    ];
+
+    $this->postJson(route('azure-devops.webhook', $integration), ['eventType' => 'git.pullrequest.updated', 'resource' => [...$pullRequest, 'status' => 'active']], ['X-Timatic-Secret' => 'secret'])->assertOk();
+    $this->postJson(route('azure-devops.webhook', $integration), ['eventType' => 'git.pullrequest.updated', 'resource' => [...$pullRequest, 'status' => 'completed']], ['X-Timatic-Secret' => 'secret'])->assertOk();
+
+    expect(Event::sole())->toMatchArray([
+        'user_id' => $user->id,
+        'event_type_id' => 'pr_merged',
+        'title' => 'Faster checkout',
+        'external_id' => 'pr:pr_merged:r-1:9',
+    ]);
+});
