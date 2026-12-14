@@ -62,6 +62,7 @@ class RoleSeeder extends Seeder
             'entries.read',
             'entries.create',
             'events.create',
+            'events.read',
             'entry-suggestions.read',
             'entry-suggestions.delete',
             'budgets.read',

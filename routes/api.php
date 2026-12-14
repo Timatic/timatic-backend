@@ -92,7 +92,7 @@ Route::middleware([
         ->middleware('can:overtimes.mark-as-exported')
         ->name('overtime.mark-as-exported');
 
-    Route::apiResource('events', EventController::class)->only('store');
+    Route::apiResource('events', EventController::class)->only('index', 'store');
 
     Route::apiResource('budget-types', BudgetTypeController::class)->only('index');
 
