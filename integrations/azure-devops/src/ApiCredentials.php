@@ -13,7 +13,6 @@ final readonly class ApiCredentials
         public string $organization,
     ) {}
 
-    /** The Entra app comes from the login configuration, the organization from the integration. */
     public static function forOrganization(string $organization): self
     {
         return new self(

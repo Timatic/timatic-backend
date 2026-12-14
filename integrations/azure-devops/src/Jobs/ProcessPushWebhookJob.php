@@ -10,14 +10,19 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
 {
     public function handle(TicketService $ticketService): void
     {
-        $branchName = $this->branchName();
         $repositoryId = (string) ($this->resource()['repository']['id'] ?? '');
+
+        if ($repositoryId === '') {
+            return;
+        }
+
+        $branchName = $this->branchName();
 
         foreach ($this->resource()['commits'] ?? [] as $commit) {
             $user = $this->userForEmail($commit['author']['email'] ?? null);
             $commitId = (string) ($commit['commitId'] ?? '');
 
-            if ($user === null || $commitId === '' || $repositoryId === '') {
+            if ($user === null || $commitId === '') {
                 continue;
             }
 

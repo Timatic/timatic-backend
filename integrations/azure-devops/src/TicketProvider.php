@@ -98,7 +98,7 @@ final class TicketProvider implements TicketProviderInterface
         /** @var list<AzureDevOpsWorkItem> $workItems */
         $workItems = $response->failed() ? [] : $response->dto();
 
-        return collect($workItems)->map(fn (AzureDevOpsWorkItem $workItem) => $this->mapToTicket($workItem))->values();
+        return collect($workItems)->map(fn (AzureDevOpsWorkItem $workItem) => $this->mapToTicket($workItem));
     }
 
     public function fetchTicketByKey(string $key): ?Ticket

@@ -19,9 +19,6 @@ use Timatic\AzureDevOps\Models\RepositoryMapping;
 use Timatic\AzureDevOps\ServiceProvider;
 use Timatic\AzureDevOps\TicketProvider;
 
-/**
- * Turns one service hook delivery into Timatic events; each event type has its own job.
- */
 abstract class ProcessWebhookJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
