@@ -99,7 +99,7 @@ class ProcessWebhookJob implements ShouldQueue
             eventTypeId: self::PR_EVENT_TYPE_MAP[$this->eventKey],
             title: $title,
             timestamp: Carbon::parse($eventTimestamp)->utc(),
-            ticket: $this->findTicket($ticketService, ...array_filter([$title, $branchName])),
+            ticket: $ticketService->findTicketInText(...array_filter([$title, $branchName])),
             externalId: $prId !== null && $eventTimestamp !== null
                 ? $this->eventKey.':'.$prId.':'.$eventTimestamp
                 : null,
@@ -131,7 +131,7 @@ class ProcessWebhookJob implements ShouldQueue
             eventTypeId: 'commit_created',
             title: $commitTitle,
             timestamp: Carbon::parse($date)->utc(),
-            ticket: $this->findTicket($ticketService, ...array_filter([$message, $branchName])),
+            ticket: $ticketService->findTicketInText(...array_filter([$message, $branchName])),
             description: $commitDescription,
             externalId: $this->commitExternalId($commit),
         );
@@ -291,19 +291,6 @@ class ProcessWebhookJob implements ShouldQueue
             $user->bitbucket_account_id = $accountId;
             $user->save();
         }
-    }
-
-    private function findTicket(TicketService $ticketService, string ...$texts): ?Ticket
-    {
-        foreach ($ticketService->ticketKeyPatterns() as $pattern) {
-            foreach ($texts as $text) {
-                if (preg_match('/\b('.$pattern.')\b/i', $text, $matches)) {
-                    return $ticketService->fetchTicketByKey(strtoupper($matches[1]));
-                }
-            }
-        }
-
-        return null;
     }
 
     private function findCommitAuthor(string $rawAuthor): ?User
