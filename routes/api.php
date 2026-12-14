@@ -59,6 +59,7 @@ Route::delete('oauth/token', RevokeTokenController::class)
 
 Route::middleware([
     'auth:api,share_token',
+    'throttle:share-token',
     RestrictShareTokenToSharedCustomer::class,
     EncapsulateRequestBodyWithData::class,
     ImpersonateUsers::class,

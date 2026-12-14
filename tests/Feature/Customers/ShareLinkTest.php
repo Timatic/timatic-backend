@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Models\ApiToken;
 use App\Models\Budget;
 use App\Models\BudgetVersion;
 use App\Models\Customer;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Tests\Concerns\LoginUser;
 
 uses(LoginUser::class);
@@ -25,7 +24,7 @@ it('creates a share link and stores only the hash of its token', function () {
         ->assertJsonPath('data.type', 'customer-share-links')
         ->assertJsonPath('data.id', (string) $customer->id);
 
-    $token = $response->json('data.attributes.token');
+    $token = Str::after($response->json('data.attributes.url'), '#');
     expect($token)->toHaveLength(48)
         ->and($response->json('data.attributes.url'))->toBe("https://app.timatic.test/shared-customers/{$customer->id}#{$token}")
         ->and($customer->refresh()->share_token_hash)->toBe(hash('sha256', $token));
@@ -35,26 +34,26 @@ it('creates a share link and stores only the hash of its token', function () {
 it('invalidates the previous token when a new share link is created', function () {
     $this->loginUser(permissions: ['customers.update']);
     $customer = Customer::factory()->create();
-    $oldToken = $this->postJson("customers/{$customer->id}/share-link")->json('data.attributes.token');
+    $oldToken = Str::after($this->postJson("customers/{$customer->id}/share-link")->json('data.attributes.url'), '#');
 
-    $newToken = $this->postJson("customers/{$customer->id}/share-link")->json('data.attributes.token');
+    $newToken = Str::after($this->postJson("customers/{$customer->id}/share-link")->json('data.attributes.url'), '#');
 
     Auth::forgetGuards();
-    $this->getJson('budgets', ['X-Share-Token' => $oldToken])->assertUnauthorized();
-    $this->getJson('budgets', ['X-Share-Token' => $newToken])->assertSuccessful();
+    $this->getJson('budgets', ['Authorization' => 'ShareToken '.$oldToken])->assertUnauthorized();
+    $this->getJson('budgets', ['Authorization' => 'ShareToken '.$newToken])->assertSuccessful();
 });
 
 it('revokes a share link', function () {
     $this->loginUser(permissions: ['customers.update', 'customers.read']);
     $customer = Customer::factory()->create();
-    $token = $this->postJson("customers/{$customer->id}/share-link")->json('data.attributes.token');
+    $token = Str::after($this->postJson("customers/{$customer->id}/share-link")->json('data.attributes.url'), '#');
 
     $this->deleteJson("customers/{$customer->id}/share-link")->assertNoContent();
 
     expect($customer->refresh()->share_token_hash)->toBeNull();
     $this->getJson("customers/{$customer->id}")->assertJsonPath('data.attributes.isShared', false);
     Auth::forgetGuards();
-    $this->getJson('budgets', ['X-Share-Token' => $token])->assertUnauthorized();
+    $this->getJson('budgets', ['Authorization' => 'ShareToken '.$token])->assertUnauthorized();
 });
 
 it('does not let a user who cannot update the customer create or revoke a share link', function () {
@@ -74,9 +73,9 @@ it('lists only the active budgets shown to the customer, whatever the share toke
     BudgetVersion::factory()->for(Budget::factory()->for($customer)->state(['archived_at' => now()]))->create();
     $otherCustomersBudget = BudgetVersion::factory()->create()->budget;
 
-    $response = $this->getJson(
+    $response = $this->get(
         "budgets?include=customer,budgetType&filter[customerId]={$otherCustomersBudget->customer_id}&filter[showToCustomer]=false",
-        ['X-Share-Token' => 'secret-token'],
+        ['Authorization' => 'ShareToken secret-token'],
     );
 
     $response->assertSuccessful();
@@ -108,7 +107,7 @@ it('reads a budget of its customer with a share token, without prices', function
         'effective_from' => '2026-01-10 00:00:00',
     ]);
 
-    $response = $this->getJson("budgets/{$budget->id}?include=customer,budgetType", ['X-Share-Token' => 'secret-token']);
+    $response = $this->getJson("budgets/{$budget->id}?include=customer,budgetType", ['Authorization' => 'ShareToken secret-token']);
 
     $response->assertSuccessful()
         ->assertJsonPath('data.attributes', [
@@ -139,17 +138,35 @@ it('reads a budget of its customer with a share token, without prices', function
 
 it('hides period prices from a share token while users keep seeing them', function () {
     $customer = Customer::factory()->create(['share_token_hash' => hash('sha256', 'secret-token')]);
-    $budget = Budget::factory()->for($customer)->create(['renewal_frequency' => null]);
-    BudgetVersion::factory()->for($budget)->create(['total_price' => 1000, 'effective_from' => $budget->started_at]);
+    $budget = Budget::factory()->for($customer)->create([
+        'started_at' => '2026-01-10 00:00:00',
+        'ended_at' => '2026-06-30 00:00:00',
+        'renewal_frequency' => null,
+    ]);
+    BudgetVersion::factory()->for($budget)->create([
+        'title' => 'Website',
+        'description' => 'Maintenance',
+        'initial_minutes' => 600,
+        'total_price' => 1000,
+        'effective_from' => '2026-01-10 00:00:00',
+    ]);
     $this->loginUser(permissions: ['budgets.read']);
     $this->getJson("budgets/{$budget->id}/periods")->assertJsonPath('data.0.attributes.totalPrice', '1000.00');
     Auth::forgetGuards();
 
-    $response = $this->getJson("budgets/{$budget->id}/periods", ['X-Share-Token' => 'secret-token']);
+    $response = $this->getJson("budgets/{$budget->id}/periods", ['Authorization' => 'ShareToken secret-token']);
 
-    $response->assertSuccessful();
-    expect($response->json('data.0.attributes'))->not->toHaveKey('totalPrice')
-        ->and($response->json('data.0.attributes.initialMinutes'))->toBe($budget->activeVersion()->initial_minutes);
+    $response->assertSuccessful()
+        ->assertJsonPath('data.0.attributes', [
+            'budgetTitle' => 'Website',
+            'budgetDescription' => 'Maintenance',
+            'startDate' => '2026-01-10T00:00:00.000000Z',
+            'endDate' => '2026-06-30T00:00:00.000000Z',
+            'initialMinutes' => 600,
+            'remainingMinutes' => 600,
+            'spentMinutes' => 0,
+            'ticketCount' => 0,
+        ]);
 });
 
 it('reads the time spent totals of a budget of its customer with a share token', function () {
@@ -157,7 +174,7 @@ it('reads the time spent totals of a budget of its customer with a share token',
     $budget = Budget::factory()->for($customer)->create(['renewal_frequency' => null]);
     BudgetVersion::factory()->for($budget)->create(['effective_from' => $budget->started_at]);
 
-    $this->getJson("budget-time-spent-totals?filter[budgetId]={$budget->id}&periodUnit=month", ['X-Share-Token' => 'secret-token'])
+    $this->getJson("budget-time-spent-totals?filter[budgetId]={$budget->id}&periodUnit=month", ['Authorization' => 'ShareToken secret-token'])
         ->assertSuccessful()
         ->assertJsonPath('data.0.type', 'budget-time-spent-totals');
 });
@@ -169,25 +186,12 @@ it('hides a budget from the share link while it is hidden from the customer, wit
 
     $this->patchJson("budgets/{$budget->id}", ['type' => 'budgets', 'attributes' => ['showToCustomer' => false]])->assertSuccessful();
     Auth::forgetGuards();
-    $this->getJson("budgets/{$budget->id}", ['X-Share-Token' => 'secret-token'])->assertForbidden();
+    $this->getJson("budgets/{$budget->id}", ['Authorization' => 'ShareToken secret-token'])->assertForbidden();
 
     $this->loginUser(permissions: ['budgets.update']);
     $this->patchJson("budgets/{$budget->id}", ['type' => 'budgets', 'attributes' => ['showToCustomer' => true]])->assertSuccessful();
     Auth::forgetGuards();
-    $this->getJson("budgets/{$budget->id}", ['X-Share-Token' => 'secret-token'])->assertSuccessful();
-});
-
-it('lets a bearer token win over a share token sent along', function () {
-    $user = User::factory()->create();
-    $user->givePermissionTo('budgets.read');
-    ApiToken::query()->create(['user_id' => $user->id, 'title' => 'Chrome op Mac', 'key' => hash('sha512', 'plain-text-token')]);
-    $customer = Customer::factory()->create(['share_token_hash' => hash('sha256', 'secret-token')]);
-    $budget = Budget::factory()->for($customer)->create();
-    BudgetVersion::factory()->for($budget)->create(['total_price' => 1000, 'effective_from' => $budget->started_at]);
-
-    $this->getJson("budgets/{$budget->id}", ['Authorization' => 'Bearer plain-text-token', 'X-Share-Token' => 'secret-token'])
-        ->assertSuccessful()
-        ->assertJsonPath('data.attributes.totalPrice', 1000);
+    $this->getJson("budgets/{$budget->id}", ['Authorization' => 'ShareToken secret-token'])->assertSuccessful();
 });
 
 it('denies a share token everything but reading the visible budgets of its customer', function (string $method, string $uri) {
@@ -202,7 +206,7 @@ it('denies a share token everything but reading the visible budgets of its custo
         $uri,
     );
 
-    $this->json($method, $uri, [], ['X-Share-Token' => 'secret-token'])->assertForbidden();
+    $this->json($method, $uri, [], ['Authorization' => 'ShareToken secret-token'])->assertForbidden();
 })->with([
     'a budget of another customer' => ['GET', 'budgets/{otherBudget}'],
     'a budget hidden from the customer' => ['GET', 'budgets/{hiddenBudget}'],
@@ -221,6 +225,7 @@ it('denies a share token everything but reading the visible budgets of its custo
     'included users on the list' => ['GET', 'budgets?include=allowedUsers'],
     'includes as an array' => ['GET', 'budgets/{budget}?include[]=customer'],
     'a budget filter as an array' => ['GET', 'budget-time-spent-totals?filter[budgetId][]={budget}&periodUnit=month'],
+    'the entries export of a visible budget' => ['GET', 'budgets/{budget}/entries-export'],
     'updating a budget' => ['PATCH', 'budgets/{budget}'],
     'a new share link' => ['POST', 'customers/{customer}/share-link'],
 ]);
@@ -229,10 +234,10 @@ it('throttles a share token to 120 requests a minute', function () {
     $this->freezeTime();
     Customer::factory()->create(['share_token_hash' => hash('sha256', 'secret-token')]);
     foreach (range(1, 120) as $request) {
-        $this->getJson('budgets', ['X-Share-Token' => 'secret-token'])->assertSuccessful();
+        $this->getJson('budgets', ['Authorization' => 'ShareToken secret-token'])->assertSuccessful();
     }
 
-    $this->getJson('budgets', ['X-Share-Token' => 'secret-token'])
+    $this->getJson('budgets', ['Authorization' => 'ShareToken secret-token'])
         ->assertTooManyRequests()
         ->assertHeader('Retry-After', 60);
 });

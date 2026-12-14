@@ -13,7 +13,7 @@ A customer wants to see how its hours are spent without a customer portal or an 
 - **An archived budget drops off the link.** Test: `denies a share token everything but reading the visible budgets of its customer`.
 - **The link never reveals which budgets exist.** A budget that is hidden, archived, belongs to another customer or does not exist all get the same refusal. Test: `denies a share token everything but reading the visible budgets of its customer`.
 - **Only a hash of the secret is stored.** The secret is shown once when the link is created, and creating a new link invalidates the old one. Tests: `creates a share link and stores only the hash of its token`, `invalidates the previous token when a new share link is created`.
-- **The secret sits in the link's fragment**, so it never reaches server or analytics logs.
+- **The secret sits in the link's fragment**, so it never reaches server or analytics logs, and the frontend sends it as an `Authorization: ShareToken` header, which error trackers and proxies scrub like a bearer token. Test: `creates a share link and stores only the hash of its token`.
 
 ## Where in the code
 

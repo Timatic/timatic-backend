@@ -32,7 +32,6 @@ class Period extends JsonApiResource
             'totalPrice' => $this->getTotalPrice(),
         ]);
 
-        // The cache is shared with logged in users, so the price is left out after reading it
         return $request->user() instanceof SharedCustomerViewer ? Arr::except($attributes, 'totalPrice') : $attributes;
     }
 

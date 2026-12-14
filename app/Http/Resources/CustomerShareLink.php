@@ -18,8 +18,6 @@ class CustomerShareLink extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         return [
-            /** Shown once: only its hash is stored. */
-            'token' => $this->token,
             /** The token sits in the fragment so it never reaches server logs. */
             'url' => rtrim((string) config('app.frontend_url'), '/')."/shared-customers/{$this->customerId}#{$this->token}",
         ];

@@ -35,7 +35,6 @@ return Application::configure(basePath: dirname(__DIR__))
             $request->boolean('reauthenticate') ? ['reauthenticate' => 1] : [],
         ));
 
-        // A share token must not learn which ids exist, so it is refused before a 404 can happen
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RestrictShareTokenToSharedCustomer::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
