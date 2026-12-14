@@ -9,6 +9,7 @@ use App\Models\Event;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -63,6 +64,16 @@ class SyncUserCalendarJob implements ShouldQueue
                 continue;
             }
 
+            Event::query()
+                ->where('source_id', ServiceProvider::SOURCE_ID)
+                ->where('user_id', $connection->user_id)
+                ->where('meta_data->googleEventId', $calendarEvent->googleEventId)
+                ->where(fn (Builder $query) => $query
+                    ->where('started_at', '!=', $calendarEvent->startedAt)
+                    ->orWhere('ended_at', '!=', $calendarEvent->endedAt))
+                ->get()
+                ->each->delete();
+
             $ticket = $ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
 
             Event::firstOrCreate([
@@ -80,6 +91,7 @@ class SyncUserCalendarJob implements ShouldQueue
                     ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
+                'meta_data' => ['googleEventId' => $calendarEvent->googleEventId],
             ]);
         }
     }

@@ -69,6 +69,39 @@ it('does not create a duplicate event when an overlapping sync fetches the same 
     expect(Event::count())->toBe(1);
 });
 
+it('replaces the event of a calendar item that moved', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+    $calendarItem = [
+        'id' => 'isms_20261120T073000Z',
+        'recurringEventId' => 'isms',
+        'status' => 'confirmed',
+        'summary' => 'ISMS documenten keuren',
+    ];
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            ...$calendarItem,
+            'start' => ['dateTime' => now()->subMinutes(50)->toRfc3339String()],
+            'end' => ['dateTime' => now()->subMinutes(40)->toRfc3339String()],
+        ]]]),
+    ]);
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    MockClient::destroyGlobal();
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            ...$calendarItem,
+            'start' => ['dateTime' => now()->subMinutes(10)->toRfc3339String()],
+            'end' => ['dateTime' => now()->toRfc3339String()],
+        ]]]),
+    ]);
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    $event = Event::sole();
+    expect($event->started_at->toDateTimeString())->toBe(now()->subMinutes(10)->toDateTimeString())
+        ->and($event->ended_at->toDateTimeString())->toBe(now()->toDateTimeString())
+        ->and($event->external_id)->toBe('isms');
+});
+
 it('stores the recurring event id as external_id so all instances share their sequence', function () {
     $connection = GoogleCalendarConnection::factory()->create();
 

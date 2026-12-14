@@ -80,3 +80,15 @@ test('deleting an entry dispatches a rebuild for its day', function () {
 
     Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-16');
 });
+
+test('deleting an event dispatches a rebuild for its day', function () {
+    $event = Event::factory()->create([
+        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
+    ]);
+    Queue::fake();
+
+    $event->delete();
+
+    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-16');
+});

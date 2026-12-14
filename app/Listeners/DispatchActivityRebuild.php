@@ -5,6 +5,7 @@ namespace App\Listeners;
 use App\Events\EntryDeleted;
 use App\Events\EntrySaved;
 use App\Events\EventCreated;
+use App\Events\EventDeleted;
 use App\Jobs\RebuildUserDay;
 use Carbon\CarbonInterface;
 
@@ -15,9 +16,9 @@ class DispatchActivityRebuild
      */
     private const int REBUILD_DELAY_SECONDS = 60;
 
-    public function handle(EventCreated|EntrySaved|EntryDeleted $changed): void
+    public function handle(EventCreated|EventDeleted|EntrySaved|EntryDeleted $changed): void
     {
-        if ($changed instanceof EventCreated) {
+        if ($changed instanceof EventCreated || $changed instanceof EventDeleted) {
             $event = $changed->getEvent();
             $this->dispatchRebuilds((int) $event->user_id, $event->started_at ?? $event->ended_at->copy()->subMinutes(15), $event->ended_at);
 
