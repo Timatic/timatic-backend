@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property ?string $name
  * @property ?string $color
  * @property ?string $hourly_rate
+ * @property ?string $share_token_hash
  * @property bool $is_own_organization
  * @property ?int $account_manager_user_id
  * @property ?Carbon $created_at
@@ -39,6 +40,13 @@ class Customer extends Model
         'hourly_rate',
         'is_own_organization',
         'account_manager_user_id',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'share_token_hash',
     ];
 
     /**

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\DataTransferObjects;
 
-readonly class BudgetShareLink
+readonly class CustomerShareLink
 {
     public function __construct(
-        public int $budgetId,
+        public int $customerId,
         public string $token,
     ) {}
 }

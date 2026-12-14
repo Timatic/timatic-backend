@@ -8,14 +8,14 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('budgets', function (Blueprint $table) {
-            $table->char('share_token_hash', 64)->nullable()->unique()->after('show_to_customer');
+        Schema::table('customers', function (Blueprint $table) {
+            $table->char('share_token_hash', 64)->nullable()->unique()->after('hourly_rate');
         });
     }
 
     public function down(): void
     {
-        Schema::table('budgets', function (Blueprint $table) {
+        Schema::table('customers', function (Blueprint $table) {
             $table->dropColumn('share_token_hash');
         });
     }

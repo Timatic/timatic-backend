@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace App\Support\Auth;
 
-use App\Models\Budget;
+use App\Models\Customer;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 
 /**
- * Whoever opens a budget's share link: authenticated by the share token, not by an account.
+ * Whoever opens a customer's share link: authenticated by the share token, not by an account.
  */
-class SharedBudgetViewer extends GenericUser implements Authorizable
+class SharedCustomerViewer extends GenericUser implements Authorizable
 {
-    public function __construct(public readonly Budget $budget)
+    public function __construct(public readonly Customer $customer)
     {
-        parent::__construct(['id' => 'share-token:'.$budget->id]);
+        parent::__construct(['id' => 'share-token:'.$customer->id]);
     }
 
     /**
-     * Grants only what the budget policies ask for; RestrictShareTokenToSharedBudget limits the routes to this budget.
+     * Grants only what the budget policies ask for; RestrictShareTokenToSharedCustomer limits the routes to this customer's visible budgets.
      *
      * @param  iterable<string>|string  $abilities
      * @param  array<mixed>|mixed  $arguments

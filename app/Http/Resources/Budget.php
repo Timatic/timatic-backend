@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources;
 
-use App\Support\Auth\SharedBudgetViewer;
+use App\Support\Auth\SharedCustomerViewer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\MissingValue;
 
@@ -17,7 +17,7 @@ class Budget extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         $activeVersion = $this->activeVersion();
-        $isSharedWithCustomer = $request->user() instanceof SharedBudgetViewer;
+        $isSharedWithCustomer = $request->user() instanceof SharedCustomerViewer;
 
         return [
             'budgetTypeId' => $this->budget_type_id,
@@ -32,7 +32,6 @@ class Budget extends JsonApiResource
             'endedAt' => $this->ended_at,
             'initialMinutes' => $activeVersion->initial_minutes,
             'isArchived' => $this->archived_at != null,
-            'isShared' => $this->share_token_hash !== null,
             'renewalFrequency' => $this->renewal_frequency,
             'createdAt' => $this->created_at,
             'updatedAt' => $activeVersion->updated_at,

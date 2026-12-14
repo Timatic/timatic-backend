@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use App\Models\ApiToken;
 use App\Models\User;
-use App\Support\Auth\SharedBudgetViewer;
+use App\Support\Auth\SharedCustomerViewer;
 
 return [
     'guards' => [
@@ -14,7 +14,7 @@ return [
         ],
         'share_token' => [
             'driver' => 'share_token',
-            'provider' => 'shared_budget_viewers',
+            'provider' => 'shared_customer_viewers',
         ],
         'web' => [
             'driver' => 'session',
@@ -32,9 +32,9 @@ return [
             'model' => ApiToken::class,
         ],
         // Never queried: the share_token guard resolves its viewer itself; this tells Larastan its type
-        'shared_budget_viewers' => [
+        'shared_customer_viewers' => [
             'driver' => 'eloquent',
-            'model' => SharedBudgetViewer::class,
+            'model' => SharedCustomerViewer::class,
         ],
     ],
     'socialite_driver' => env('SOCIALITE_DRIVER'),

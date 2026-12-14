@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\RestrictShareTokenToSharedBudget;
+use App\Http\Middleware\RestrictShareTokenToSharedCustomer;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -36,7 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ));
 
         // A share token must not learn which ids exist, so it is refused before a 404 can happen
-        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RestrictShareTokenToSharedBudget::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RestrictShareTokenToSharedCustomer::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         Integration::handles($exceptions);

@@ -12,10 +12,10 @@ use App\Integrations\Suggestions\SuggestionProviderRegistry;
 use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Integrations\Tickets\TicketService;
 use App\Models\ApiToken;
-use App\Models\Budget;
+use App\Models\Customer;
 use App\Models\User;
 use App\Policies\PermissionPolicy;
-use App\Support\Auth\SharedBudgetViewer;
+use App\Support\Auth\SharedCustomerViewer;
 use App\Support\Scramble\RenamePathParametersTransformer;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Dedoc\Scramble\Configuration\ParametersExtractors;
@@ -155,12 +155,9 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
-            $budget = Budget::query()
-                ->where('share_token_hash', hash('sha256', $token))
-                ->where('show_to_customer', true)
-                ->first();
+            $customer = Customer::query()->where('share_token_hash', hash('sha256', $token))->first();
 
-            return $budget === null ? null : new SharedBudgetViewer($budget);
+            return $customer === null ? null : new SharedCustomerViewer($customer);
         });
 
         Event::listen(function (SocialiteWasCalled $event) {

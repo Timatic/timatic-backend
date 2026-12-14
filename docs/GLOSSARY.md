@@ -14,6 +14,8 @@ One definition per term. Pages in `docs/` use these words and nothing else for t
 - **Mutation**: the per-budget, per-month summary of credit movement: start balance, used credit, used out of budget, expired credit, renewed credit, end balance.
 - **Supervisor**: the user responsible for a budget on Timatic's side. Receives budget mail alongside the account manager.
 - **Archived budget**: a budget closed early; its last period ends on the archive date and no later periods exist.
+- **Shown to the customer**: a budget flag that says whether the customer may see the budget, through its share link or an external portal.
+- **Share link**: a secret link, one per customer, that shows the hours of the customer's active budgets that are shown to the customer, without logging in.
 
 ## Entries
 

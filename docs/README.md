@@ -5,7 +5,7 @@ Read these when you change behaviour around budgets, entries or suggestions, in 
 ## Read order
 
 1. [Glossary](GLOSSARY.md)
-2. [Budgets overview](budgets/overview.md), then [versions](budgets/versions.md), [periods](budgets/periods.md), [usage](budgets/usage.md), [notifications](budgets/notifications.md)
+2. [Budgets overview](budgets/overview.md), then [versions](budgets/versions.md), [periods](budgets/periods.md), [usage](budgets/usage.md), [notifications](budgets/notifications.md), [sharing](budgets/sharing.md)
 3. [Entries overview](entries/overview.md), then [locked dates](entries/locked-dates.md), [time spent](entries/time-spent.md), [daily progress](entries/daily-progress.md)
 4. [Suggestions overview](suggestions/overview.md), then [events](suggestions/events.md), [activities](suggestions/activities.md), [suggestions](suggestions/suggestions.md), [lifecycle](suggestions/lifecycle.md)
 

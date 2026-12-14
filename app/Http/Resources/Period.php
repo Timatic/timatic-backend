@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources;
 
-use App\Support\Auth\SharedBudgetViewer;
+use App\Support\Auth\SharedCustomerViewer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -33,7 +33,7 @@ class Period extends JsonApiResource
         ]);
 
         // The cache is shared with logged in users, so the price is left out after reading it
-        return $request->user() instanceof SharedBudgetViewer ? Arr::except($attributes, 'totalPrice') : $attributes;
+        return $request->user() instanceof SharedCustomerViewer ? Arr::except($attributes, 'totalPrice') : $attributes;
     }
 
     public function toId(Request $request): string

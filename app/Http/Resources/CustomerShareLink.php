@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
-use App\DataTransferObjects\BudgetShareLink as BudgetShareLinkData;
+use App\DataTransferObjects\CustomerShareLink as CustomerShareLinkData;
 use Illuminate\Http\Request;
 
 /**
- * @mixin BudgetShareLinkData
+ * @mixin CustomerShareLinkData
  */
-class BudgetShareLink extends JsonApiResource
+class CustomerShareLink extends JsonApiResource
 {
     /**
      * @return array<string, mixed>
@@ -21,17 +21,17 @@ class BudgetShareLink extends JsonApiResource
             /** Shown once: only its hash is stored. */
             'token' => $this->token,
             /** The token sits in the fragment so it never reaches server logs. */
-            'url' => rtrim((string) config('app.frontend_url'), '/')."/shared-budgets/{$this->budgetId}#{$this->token}",
+            'url' => rtrim((string) config('app.frontend_url'), '/')."/shared-customers/{$this->customerId}#{$this->token}",
         ];
     }
 
     public function toId(Request $request): string
     {
-        return (string) $this->budgetId;
+        return (string) $this->customerId;
     }
 
     public function toType(Request $request): string
     {
-        return 'budget-share-links';
+        return 'customer-share-links';
     }
 }

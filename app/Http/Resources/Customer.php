@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources;
 
-use App\Support\Auth\SharedBudgetViewer;
+use App\Support\Auth\SharedCustomerViewer;
 use Illuminate\Http\Request;
 
 /**
@@ -15,7 +15,7 @@ class Customer extends JsonApiResource
      */
     public function toAttributes(Request $request): array
     {
-        $isSharedWithCustomer = $request->user() instanceof SharedBudgetViewer;
+        $isSharedWithCustomer = $request->user() instanceof SharedCustomerViewer;
 
         return [
             'externalId' => $this->unless($isSharedWithCustomer, $this->external_id),
@@ -23,6 +23,7 @@ class Customer extends JsonApiResource
             'color' => $this->color,
             'hourlyRate' => $this->unless($isSharedWithCustomer, $this->hourly_rate),
             'isOwnOrganization' => $this->is_own_organization,
+            'isShared' => $this->share_token_hash !== null,
             'createdAt' => $this->created_at,
             'updatedAt' => $this->updated_at,
         ];

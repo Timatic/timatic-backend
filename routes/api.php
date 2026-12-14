@@ -14,11 +14,11 @@
 use App\Http\Controllers\Auth\Token\IssueTokenController;
 use App\Http\Controllers\Auth\Token\RevokeTokenController;
 use App\Http\Controllers\Budgets\BudgetController;
-use App\Http\Controllers\Budgets\BudgetShareLinkController;
 use App\Http\Controllers\Budgets\BudgetTypeController;
 use App\Http\Controllers\Budgets\GetBudgetPeriodsController;
 use App\Http\Controllers\Budgets\GetBudgetTimeSpentTotalsController;
 use App\Http\Controllers\Customers\CustomerController;
+use App\Http\Controllers\Customers\CustomerShareLinkController;
 use App\Http\Controllers\Customers\TrackedDomainController;
 use App\Http\Controllers\Entries\CorrectionController;
 use App\Http\Controllers\Entries\EntryController;
@@ -46,7 +46,7 @@ use App\Http\Controllers\Users\TeamController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Middleware\EncapsulateRequestBodyWithData;
 use App\Http\Middleware\ImpersonateUsers;
-use App\Http\Middleware\RestrictShareTokenToSharedBudget;
+use App\Http\Middleware\RestrictShareTokenToSharedCustomer;
 use Illuminate\Support\Facades\Route;
 
 Route::post('oauth/token', IssueTokenController::class)
@@ -59,7 +59,7 @@ Route::delete('oauth/token', RevokeTokenController::class)
 
 Route::middleware([
     'auth:api,share_token',
-    RestrictShareTokenToSharedBudget::class,
+    RestrictShareTokenToSharedCustomer::class,
     EncapsulateRequestBodyWithData::class,
     ImpersonateUsers::class,
 ])->group(function () {
@@ -76,12 +76,6 @@ Route::middleware([
     Route::apiResource('budgets', BudgetController::class);
 
     Route::get('budgets/{budget}/periods', GetBudgetPeriodsController::class)->name('budget.periods.show');
-    Route::post('budgets/{budget}/share-link', [BudgetShareLinkController::class, 'store'])
-        ->middleware('can:update,budget')
-        ->name('budget.share-link.store');
-    Route::delete('budgets/{budget}/share-link', [BudgetShareLinkController::class, 'destroy'])
-        ->middleware('can:update,budget')
-        ->name('budget.share-link.destroy');
     Route::get('budgets/{budget}/entries-export', GetBudgetEntriesExportController::class)->name('budget.entries-export');
 
     Route::apiResource('entry-suggestions', EntrySuggestionController::class)->except('store', 'update');
@@ -106,6 +100,12 @@ Route::middleware([
     Route::apiResource('budget-types', BudgetTypeController::class)->only('index');
 
     Route::apiResource('customers', CustomerController::class);
+    Route::post('customers/{customer}/share-link', [CustomerShareLinkController::class, 'store'])
+        ->middleware('can:update,customer')
+        ->name('customer.share-link.store');
+    Route::delete('customers/{customer}/share-link', [CustomerShareLinkController::class, 'destroy'])
+        ->middleware('can:update,customer')
+        ->name('customer.share-link.destroy');
 
     Route::apiResource('users', UserController::class);
 
