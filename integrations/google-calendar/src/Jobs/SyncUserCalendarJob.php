@@ -9,7 +9,6 @@ use App\Models\Event;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -55,24 +54,28 @@ class SyncUserCalendarJob implements ShouldQueue
             return;
         }
 
-        foreach ($response->dto() as $calendarEvent) {
+        $calendarEvents = $response->dto();
+
+        $unbookedStoredEvents = Event::query()
+            ->where('source_id', ServiceProvider::SOURCE_ID)
+            ->where('user_id', $connection->user_id)
+            ->whereIn('meta_data->googleEventId', $calendarEvents->pluck('googleEventId'))
+            ->whereDoesntHave('activities.entrySuggestion.entry')
+            ->get();
+
+        foreach ($calendarEvents as $calendarEvent) {
             if ($calendarEvent->isPrivate()) {
                 continue;
             }
 
+            $unbookedStoredEvents
+                ->filter(fn (Event $event): bool => ($event->meta_data['googleEventId'] ?? null) === $calendarEvent->googleEventId
+                    && ! ($event->started_at?->eq($calendarEvent->startedAt) && $event->ended_at->eq($calendarEvent->endedAt)))
+                ->each->delete();
+
             if (! $calendarEvent->startedAt->between($startedAfter, now())) {
                 continue;
             }
-
-            Event::query()
-                ->where('source_id', ServiceProvider::SOURCE_ID)
-                ->where('user_id', $connection->user_id)
-                ->where('meta_data->googleEventId', $calendarEvent->googleEventId)
-                ->where(fn (Builder $query) => $query
-                    ->where('started_at', '!=', $calendarEvent->startedAt)
-                    ->orWhere('ended_at', '!=', $calendarEvent->endedAt))
-                ->get()
-                ->each->delete();
 
             $ticket = $ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
 
