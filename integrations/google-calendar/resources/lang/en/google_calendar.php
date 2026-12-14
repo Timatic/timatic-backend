@@ -3,7 +3,7 @@
 return [
     'integration' => [
         'label' => 'Google Calendar',
-        'instructions' => "The events in your Google Calendar show up as suggestions. Private events are skipped.\n\nAdd the ticket number to the title or description of an event to link the suggestion to that ticket.",
+        'instructions' => "The events in your Google Calendar show up as suggestions for your time entries.\n\nTimatic asks Google for permission to view the events on your calendars. It reads the title, description, start and end time of the events in your primary calendar, and uses them for these suggestions only. It never changes anything in your calendar. Private events are skipped.\n\nAdd the ticket number to the title or description of an event to link the suggestion to that ticket.",
     ],
 
     'settings' => [

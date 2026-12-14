@@ -4,10 +4,11 @@ namespace App\Integrations;
 
 use App\Models\Integration;
 use Closure;
+use Filament\Resources\Pages\Page;
 
 class IntegrationTypeRegistry
 {
-    /** @var array<string, array<string, class-string>> */
+    /** @var array<string, array<string, class-string<Page>>> */
     private array $pageEntries = [];
 
     /** @var array<string, Closure(Integration): class-string> */
@@ -19,7 +20,7 @@ class IntegrationTypeRegistry
     private string $lastType = '';
 
     /**
-     * @param  array<string, class-string>  $pages  [routeSlug => pageClass]
+     * @param  array<string, class-string<Page>>  $pages  [routeSlug => pageClass]
      */
     public function register(string $type, array $pages): static
     {
@@ -61,10 +62,20 @@ class IntegrationTypeRegistry
             return ($this->landingResolvers[$type])($integration);
         }
 
-        return array_values($this->pageEntries[$type] ?? [])[0] ?? null;
+        return $this->pageClasses($type)[0] ?? null;
     }
 
-    /** @return array<string, class-string> */
+    /**
+     * The pages of one type in the order they were registered, which is the order of its menu.
+     *
+     * @return list<class-string<Page>>
+     */
+    public function pageClasses(string $type): array
+    {
+        return array_values($this->pageEntries[$type] ?? []);
+    }
+
+    /** @return array<string, class-string<Page>> */
     public function allPageEntries(): array
     {
         return array_merge(...array_values($this->pageEntries));

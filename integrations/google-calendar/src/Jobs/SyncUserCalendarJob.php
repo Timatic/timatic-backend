@@ -7,6 +7,7 @@ namespace Timatic\GoogleCalendar\Jobs;
 use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -17,6 +18,7 @@ use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
 use Timatic\GoogleCalendar\ServiceProvider;
+use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
 
 class SyncUserCalendarJob implements ShouldQueue
 {
@@ -25,9 +27,12 @@ class SyncUserCalendarJob implements ShouldQueue
     /** A user may disconnect between the job being queued and it running. */
     public bool $deleteWhenMissingModels = true;
 
-    public function __construct(private readonly GoogleCalendarConnection $calendarConnection) {}
+    public function __construct(
+        private readonly GoogleCalendarConnection $calendarConnection,
+        private readonly ?CarbonImmutable $since = null,
+    ) {}
 
-    public function handle(OAuthService $oauthService, TicketService $ticketService): void
+    public function handle(OAuthService $oauthService, TicketService $ticketService, AttendeeCustomerService $attendeeCustomerService): void
     {
         $connection = $oauthService->refreshIfExpired($this->calendarConnection);
 
@@ -35,20 +40,27 @@ class SyncUserCalendarJob implements ShouldQueue
             return;
         }
 
-        $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest);
+        $startedAfter = $this->since ?? now()->subMinutes(ListEventsRequest::LOOKBACK_MINUTES);
+
+        $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest($startedAfter));
+
+        // A refused token or scope can only be answered by connecting again, which needs the connection gone.
+        if ($response->status() === 401 || $response->json('error.errors.0.reason') === 'insufficientPermissions') {
+            $connection->delete();
+
+            return;
+        }
 
         if ($response->failed()) {
             return;
         }
-
-        $lookbackStartsAt = now()->subMinutes(ListEventsRequest::LOOKBACK_MINUTES);
 
         foreach ($response->dto() as $calendarEvent) {
             if ($calendarEvent->isPrivate()) {
                 continue;
             }
 
-            if (! $calendarEvent->startedAt->between($lookbackStartsAt, now())) {
+            if (! $calendarEvent->startedAt->between($startedAfter, now())) {
                 continue;
             }
 
@@ -65,7 +77,8 @@ class SyncUserCalendarJob implements ShouldQueue
                 'ticket_id' => $ticket?->id,
                 'ticket_number' => $ticket?->number,
                 'ticket_type' => $ticket?->type,
-                'customer_id' => $ticket?->customer_id,
+                'customer_id' => $ticket->customer_id
+                    ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
             ]);

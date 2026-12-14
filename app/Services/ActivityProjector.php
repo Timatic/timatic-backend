@@ -20,6 +20,8 @@ class ActivityProjector
 {
     private const CHAIN_GAP_MINUTES = 15;
 
+    private const SLOT_MINUTES = 5;
+
     /** @var Collection<int, Activity> */
     private Collection $activities;
 
@@ -79,7 +81,6 @@ class ActivityProjector
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
                     && $a->ticket_number === $event->ticket_number
-                    && $a->event_type_id === $event->event_type_id
             );
 
             if ($match) {
@@ -102,7 +103,25 @@ class ActivityProjector
             }
         }
 
-        return $this->activities;
+        return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
+    }
+
+    /**
+     * Rounding happens last so chaining and overlap work on the real times. A short activity grows
+     * to at least one slot instead of rounding away, even when that overlaps a neighbour.
+     */
+    private function roundToSlots(Activity $activity): void
+    {
+        $start = $activity->started_at->roundMinutes(self::SLOT_MINUTES);
+        $end = $activity->ended_at->roundMinutes(self::SLOT_MINUTES);
+
+        if ($start->diffInMinutes($end) < self::SLOT_MINUTES) {
+            $start = $activity->started_at->floorMinutes(self::SLOT_MINUTES);
+            $end = $activity->ended_at->ceilMinutes(self::SLOT_MINUTES)->max($start->copy()->addMinutes(self::SLOT_MINUTES));
+        }
+
+        $activity->started_at = $start;
+        $activity->ended_at = $end;
     }
 
     private function createActivity(Event $event): void
@@ -110,6 +129,10 @@ class ActivityProjector
         $newActivity = $this->activityFromEvent($event);
         $newActivityPartsWithoutOverlap = $this->reduceOverlap($newActivity);
         $this->activities->push(...$newActivityPartsWithoutOverlap);
+
+        foreach ($newActivityPartsWithoutOverlap as $part) {
+            $this->mergeNeighbours($part);
+        }
 
         // Fully covered, the event has no time of its own left, but it still underlines the work of
         // the same customer that covers it.
@@ -125,13 +148,22 @@ class ActivityProjector
     }
 
     /**
+     * Work for another known customer may run alongside (multitasking); within one customer the
+     * stronger evidence claims the time.
+     *
      * @return array<int, Activity>
      */
     private function reduceOverlap(Activity $activity): array
     {
         $claimed = new PeriodCollection(
-            ...$this->entries->map(fn (Entry $entry) => $this->period($entry->started_at, $entry->ended_at))->all(),
-            ...$this->activities->map(fn (Activity $activity) => $this->period($activity->started_at, $activity->ended_at))->all(),
+            ...$this->entries
+                ->filter(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id))
+                ->map(fn (Entry $entry) => $this->period($entry->started_at, $entry->ended_at))
+                ->all(),
+            ...$this->activities
+                ->filter(fn (Activity $other) => ! $this->isOtherCustomer($activity->customer_id, $other->customer_id))
+                ->map(fn (Activity $other) => $this->period($other->started_at, $other->ended_at))
+                ->all(),
         );
 
         $activityPeriod = $this->period($activity->started_at, $activity->ended_at);
@@ -165,14 +197,19 @@ class ActivityProjector
     }
 
     /**
+     * Work for another customer runs alongside and does not interrupt the chain.
+     *
      * @param  Closure(Activity): bool  $matches
      */
     private function findChainableActivity(Event $event, Closure $matches): ?Activity
     {
         $eventStart = $event->effectiveStart();
         $eventEnd = $event->ended_at->copy();
+        $eventCustomerId = $this->customerId($event);
+        $customerActivities = $this->activities
+            ->reject(fn (Activity $a) => $this->isOtherCustomer($eventCustomerId, $a->customer_id));
 
-        $precedingActivity = $this->activities
+        $precedingActivity = $customerActivities
             ->filter(fn (Activity $a) => $a->ended_at->isBefore($eventEnd)
                 && $a->ended_at->copy()->addMinutes(self::CHAIN_GAP_MINUTES)->isAfter($eventStart)
             )
@@ -182,7 +219,7 @@ class ActivityProjector
             return $precedingActivity;
         }
 
-        $followingActivity = $this->activities
+        $followingActivity = $customerActivities
             ->filter(fn (Activity $a) => $a->started_at->isAfter($eventStart)
                 && $a->started_at->copy()->subMinutes(self::CHAIN_GAP_MINUTES)->isBefore($eventEnd)
             )
@@ -208,11 +245,9 @@ class ActivityProjector
         $activity->description = $event->description;
         $activity->customer_id = $this->customerId($event);
         $activity->is_internal = $this->isInternal($event);
-        $activity->event_type_id = $event->event_type_id;
         $activity->started_at = Carbon::instance($event->effectiveStart());
         $activity->ended_at = $event->ended_at;
         $activity->setRelation('events', collect([$event]));
-        $activity->setRelation('eventType', $event->eventType);
 
         return $activity;
     }
@@ -220,15 +255,66 @@ class ActivityProjector
     private function appendEventToActivity(Activity $activity, Event $event): void
     {
         $activity->events->push($event);
-        $effectiveStart = $event->effectiveStart();
 
-        if ($effectiveStart->isBefore($activity->started_at)) {
-            $activity->started_at = Carbon::instance($effectiveStart);
+        $timeOfEvent = $activity->replicate(except: ['started_at', 'ended_at']);
+        $timeOfEvent->started_at = Carbon::instance($event->effectiveStart());
+        $timeOfEvent->ended_at = $event->ended_at;
+        $timeOfEvent->setRelation('events', collect([$event]));
+
+        foreach ($this->reduceOverlap($timeOfEvent) as $unclaimedPart) {
+            $this->activities->push($unclaimedPart);
+            $this->mergeNeighbours($unclaimedPart);
+        }
+    }
+
+    /**
+     * Events are projected by weight before time, so a widened activity can come to lie next to
+     * an earlier projected activity of the same work item; they are one piece of work.
+     */
+    private function mergeNeighbours(Activity $activity): void
+    {
+        while ($neighbour = $this->activities->first(fn (Activity $other) => $this->isMergeable($activity, $other))) {
+            [$kept, $absorbed] = $this->activities->search($activity, true) < $this->activities->search($neighbour, true)
+                ? [$activity, $neighbour]
+                : [$neighbour, $activity];
+
+            $kept->setRelation('events', $kept->events->concat($absorbed->events)->unique(null, true)->values());
+            $kept->started_at = $kept->started_at->min($absorbed->started_at);
+            $kept->ended_at = $kept->ended_at->max($absorbed->ended_at);
+            $this->activities = $this->activities->reject(fn (Activity $other) => $other === $absorbed)->values();
+            $activity = $kept;
+        }
+    }
+
+    private function isMergeable(Activity $activity, Activity $other): bool
+    {
+        if ($other === $activity
+            || $activity->customer_id === null
+            || $other->customer_id !== $activity->customer_id
+            || $other->ticket_number !== $activity->ticket_number) {
+            return false;
         }
 
-        if ($event->ended_at->isAfter($activity->ended_at)) {
-            $activity->ended_at = $event->ended_at;
+        $gapStart = $activity->ended_at->min($other->ended_at);
+        $gapEnd = $activity->started_at->max($other->started_at);
+
+        if ($gapStart->copy()->addMinutes(self::CHAIN_GAP_MINUTES)->lte($gapEnd)) {
+            return false;
         }
+
+        $unionStart = $activity->started_at->min($other->started_at);
+        $unionEnd = $activity->ended_at->max($other->ended_at);
+
+        return ! $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
+            && $entry->started_at->lt($unionEnd) && $entry->ended_at->gt($unionStart))
+            && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
+                && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
+                && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
+    }
+
+    private function isOtherCustomer(int|string|null $customerId, int|string|null $otherCustomerId): bool
+    {
+        return (string) $customerId !== (string) $otherCustomerId;
     }
 
     /**

@@ -29,6 +29,9 @@ class UnusedSuggestionsPerWeek
                     ->on('entries.user_id', '=', 'entry_suggestions.user_id')
                     ->on('entries.ticket_id', '=', 'entry_suggestions.ticket_id');
             })
-            ->whereNull('entries.id');
+            ->whereNull('entries.id')
+            ->whereNotExists(fn (Builder $entries) => $entries->from('entries')
+                ->whereColumn('entries.entry_suggestion_id', 'entry_suggestions.id')
+                ->whereNull('entries.deleted_at'));
     }
 }

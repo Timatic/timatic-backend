@@ -45,29 +45,62 @@ final class TicketProvider implements TicketProviderInterface
             return $this->fetchTicketsByUserHistory($user);
         }
 
-        $jql = preg_match('/^[A-Z]{2,3}-\d+$/i', $search)
+        $isTicketKey = preg_match('/^[A-Z][A-Z0-9_]*-\d+$/i', $search) === 1;
+        $jql = $isTicketKey
             ? 'key = "'.$this->escapeJqlString($search).'"'
             : 'text ~ "'.$this->escapeJqlString($search).'*"';
 
-        $projectKey = $this->resolveProjectKey($customer);
+        if ($customer === null) {
+            $hiddenProjectFilter = $this->hiddenProjectFilter(hideArchived: ! $isTicketKey);
 
-        if ($projectKey !== null) {
-            $jql .= ' AND project = "'.$this->escapeJqlString($projectKey).'"';
+            return $this->fetchIssuesByJql($hiddenProjectFilter === null ? $jql : $jql.' AND '.$hiddenProjectFilter);
         }
 
-        return $this->fetchIssuesByJql($jql);
+        $projectFilter = $this->customerProjectFilter($customer, includeArchived: $isTicketKey);
+
+        return $projectFilter === null ? collect() : $this->fetchIssuesByJql($jql.' AND '.$projectFilter);
     }
 
-    private function resolveProjectKey(?Customer $customer): ?string
+    private function customerProjectFilter(Customer $customer, bool $includeArchived = false): ?string
     {
-        if ($customer === null || ! isset($this->config['integration_id'])) {
+        if (! isset($this->config['integration_id'])) {
             return null;
         }
 
-        return ProjectMapping::where('integration_id', $this->config['integration_id'])
+        $projectKeys = ProjectMapping::where('integration_id', $this->config['integration_id'])
             ->where('customer_id', $customer->id)
-            ->active()
-            ->value('project_key');
+            ->unless($includeArchived, fn ($query) => $query->active())
+            ->whereNotIn('project_key', $this->backboneProjectKeys())
+            ->pluck('project_key');
+
+        if ($projectKeys->isEmpty()) {
+            return null;
+        }
+
+        return 'project in ('.$this->quoteProjectKeys($projectKeys).')';
+    }
+
+    /** Copies that Backbone Issue Sync mirrors from another Jira instance are never booked on, so they never show */
+    private function hiddenProjectFilter(bool $hideArchived): ?string
+    {
+        $archivedProjectKeys = $hideArchived
+            ? ProjectMapping::where('integration_id', $this->config['integration_id'] ?? null)->where('is_archived', true)->pluck('project_key')
+            : collect();
+        $hiddenProjectKeys = $archivedProjectKeys->merge($this->backboneProjectKeys())->unique()->values();
+
+        return $hiddenProjectKeys->isEmpty() ? null : 'project not in ('.$this->quoteProjectKeys($hiddenProjectKeys).')';
+    }
+
+    /** @return array<int, string> */
+    private function backboneProjectKeys(): array
+    {
+        return $this->config['backbone_project_keys'] ?? [];
+    }
+
+    /** @param Collection<int, string> $projectKeys */
+    private function quoteProjectKeys(Collection $projectKeys): string
+    {
+        return $projectKeys->map(fn (string $key) => '"'.$this->escapeJqlString($key).'"')->implode(', ');
     }
 
     /** @return Collection<int, Ticket> */
@@ -83,19 +116,21 @@ final class TicketProvider implements TicketProviderInterface
             return collect();
         }
 
-        return $this->fetchIssuesByJql('reporter = "'.$this->escapeJqlString($accountId).'" ORDER BY created DESC');
+        $hiddenProjectFilter = $this->hiddenProjectFilter(hideArchived: false);
+
+        return $this->fetchIssuesByJql('reporter = "'.$this->escapeJqlString($accountId).'"'.($hiddenProjectFilter === null ? '' : ' AND '.$hiddenProjectFilter).' ORDER BY created DESC');
     }
 
     /** @return Collection<int, Ticket> */
     private function fetchEpicsByCustomer(Customer $customer): Collection
     {
-        $projectKey = $this->resolveProjectKey($customer);
+        $projectFilter = $this->customerProjectFilter($customer);
 
-        if ($projectKey === null) {
+        if ($projectFilter === null) {
             return collect();
         }
 
-        $jql = 'project = "'.$this->escapeJqlString($projectKey).'" AND issuetype = Epic AND statusCategory != Done ORDER BY created DESC';
+        $jql = $projectFilter.' AND issuetype = Epic AND statusCategory != Done ORDER BY created DESC';
 
         return $this->fetchIssuesByJql($jql);
     }
@@ -112,23 +147,14 @@ final class TicketProvider implements TicketProviderInterface
 
     public function fetchTicketByKey(string $key): ?Ticket
     {
-        $ticket = $this->fetchIssuesByJql('key = "'.$this->escapeJqlString(strtoupper($key)).'"')->first();
-
-        if ($ticket === null) {
-            return null;
-        }
-
-        $projectKey = strtoupper(explode('-', $ticket->number)[0]);
-        $mapping = ProjectMapping::where('project_key', $projectKey)->active()->first();
-
-        return $ticket->withMapping($mapping?->customer_id, $mapping?->budget_id);
+        return $this->fetchIssuesByJql('key = "'.$this->escapeJqlString(strtoupper($key)).'"')->first();
     }
 
     public function fetchTicketDetails(string $key): ?Ticket
     {
-        $response = $this->connector()->send(new GetIssueRequest(strtoupper($key)));
+        $response = $this->connector()?->send(new GetIssueRequest(strtoupper($key)));
 
-        if ($response->status() === 404) {
+        if ($response === null || $response->failed()) {
             return null;
         }
 
@@ -136,7 +162,7 @@ final class TicketProvider implements TicketProviderInterface
         $issueDetails = $response->dto();
 
         $projectKey = strtoupper(explode('-', $key)[0]);
-        $mapping = ProjectMapping::where('project_key', $projectKey)->active()->first();
+        $mapping = ProjectMapping::where('project_key', $projectKey)->first();
 
         return $this->mapToTicket($issueDetails->issue, $this->mergeActions($issueDetails->comments, $issueDetails->statusChanges))
             ->withMapping($mapping?->customer_id, $mapping?->budget_id);
@@ -164,10 +190,21 @@ final class TicketProvider implements TicketProviderInterface
     /** @return Collection<int, Ticket> */
     private function fetchIssuesByJql(string $jql): Collection
     {
-        /** @var array<int, JiraIssue> $issues */
-        $issues = $this->connector()->send(new GetIssuesRequest($jql))->dto() ?? [];
+        /** @var array<int, JiraIssue> $jiraIssues */
+        $jiraIssues = $this->connector()?->send(new GetIssuesRequest($jql))->dto() ?? [];
+        $issues = collect($jiraIssues);
 
-        return collect($issues)->map(fn (JiraIssue $issue) => $this->mapToTicket($issue));
+        $mappings = ProjectMapping::query()
+            ->whereIn('project_key', $issues->map(fn (JiraIssue $issue) => strtoupper(explode('-', $issue->key)[0]))->unique())
+            ->when(isset($this->config['integration_id']), fn ($query) => $query->where('integration_id', $this->config['integration_id']))
+            ->get()
+            ->keyBy('project_key');
+
+        return $issues->map(function (JiraIssue $issue) use ($mappings): Ticket {
+            $mapping = $mappings->get(strtoupper(explode('-', $issue->key)[0]));
+
+            return $this->mapToTicket($issue)->withMapping($mapping?->customer_id, $mapping?->budget_id);
+        });
     }
 
     private function resolveJiraAccountId(string $email): ?string
@@ -179,7 +216,7 @@ final class TicketProvider implements TicketProviderInterface
         }
 
         /** @var array<int, JiraUser> $users */
-        $users = $this->connector()->send(new GetUserRequest($email))->dto() ?? [];
+        $users = $this->connector()?->send(new GetUserRequest($email))->dto() ?? [];
 
         $matchingUser = collect($users)
             ->first(fn (JiraUser $u) => strcasecmp($u->emailAddress, $email) === 0);
@@ -193,15 +230,19 @@ final class TicketProvider implements TicketProviderInterface
         return $accountId;
     }
 
-    private function connector(): Connector
+    private function connector(): ?Connector
     {
         if (isset($this->config['integration_id'])) {
             $integration = Integration::find((int) $this->config['integration_id']);
 
             if ($integration) {
                 $integration = app(OAuthService::class)->refreshIfExpired($integration);
-                $this->config = array_merge($this->config, $integration->config ?? []);
+                $this->config = [...($integration->config ?? []), 'integration_id' => $integration->id];
             }
+        }
+
+        if (! Connector::hasCredentials($this->config)) {
+            return null;
         }
 
         return new Connector($this->config);
@@ -220,7 +261,7 @@ final class TicketProvider implements TicketProviderInterface
             id: $issue->key,
             number: $issue->key,
             title: $issue->summary,
-            created_at: $issue->createdAt,
+            opened_at: $issue->createdAt,
             closed_at: $issue->resolvedAt,
             url: ($this->config['cloud_url'] ?? '').'/browse/'.$issue->key,
             actions: $actions,
@@ -248,6 +289,7 @@ final class TicketProvider implements TicketProviderInterface
             text: "Status changed from '$entry->fromStatus' to '$entry->toStatus'",
             personDisplayName: $entry->authorDisplayName ?: null,
             personEmail: $entry->authorEmail,
+            kind: 'statusChange',
         ));
 
         return $commentActions->merge($changelogActions)

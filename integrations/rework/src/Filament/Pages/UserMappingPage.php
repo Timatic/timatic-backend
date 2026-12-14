@@ -6,8 +6,7 @@ use App\Filament\Resources\Integrations\IntegrationResource;
 use App\Models\Integration;
 use App\Models\User;
 use Filament\Actions\Action;
-use Filament\Navigation\NavigationItem;
-use Filament\Pages\Enums\SubNavigationPosition;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Tables\Columns\IconColumn;
@@ -17,6 +16,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Saloon\Exceptions\Request\RequestException;
 use Timatic\Rework\Connector;
 use Timatic\Rework\DataTransferObjects\ReworkUser;
 use Timatic\Rework\Requests\GetUsersRequest;
@@ -50,23 +50,9 @@ class UserMappingPage extends Page implements HasTable
         }
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make('Instellingen')
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make('Gebruikers')
-                ->url(UserMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === UserMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('rework::rework.user_mapping.nav_label');
     }
 
     public function table(Table $table): Table
@@ -110,12 +96,18 @@ class UserMappingPage extends Page implements HasTable
 
     private function loadUsers(): void
     {
-        /** @var array<string, array{id: int, email: string, name: string}> $reworkUsers */
-        $reworkUsers = Cache::remember(
-            $this->reworkUsersCacheKey(),
-            now()->addHour(),
-            fn () => $this->fetchReworkUsers(),
-        );
+        try {
+            /** @var array<string, array{id: int, email: string, name: string}> $reworkUsers */
+            $reworkUsers = Cache::remember(
+                $this->reworkUsersCacheKey(),
+                now()->addHour(),
+                fn () => $this->fetchReworkUsers(),
+            );
+        } catch (RequestException) {
+            Notification::make()->title(__('rework::rework.user_mapping.notification_credentials_rejected'))->danger()->send();
+
+            return;
+        }
 
         /** @var Collection<string, User> $allUsersByEmail */
         $allUsersByEmail = User::all()->keyBy(fn (User $user) => strtolower((string) $user->email));

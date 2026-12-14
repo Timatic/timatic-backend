@@ -39,7 +39,7 @@ class OAuthService
             'client_id' => config('google_calendar.client_id'),
             'redirect_uri' => config('google_calendar.redirect'),
             'response_type' => 'code',
-            'scope' => 'https://www.googleapis.com/auth/calendar.readonly',
+            'scope' => 'https://www.googleapis.com/auth/calendar.events.readonly',
             'access_type' => 'offline',
             'prompt' => 'consent',
             'state' => $nonce,
@@ -123,7 +123,8 @@ class OAuthService
             new RefreshTokenRequest((string) $connection->refresh_token)
         );
 
-        if ($response->status() === 400) {
+        // 401 unauthorized_client: the refresh token belongs to another OAuth client, e.g. after replacing ours.
+        if ($response->status() === 400 || $response->json('error') === 'unauthorized_client') {
             $connection->delete();
 
             return null;

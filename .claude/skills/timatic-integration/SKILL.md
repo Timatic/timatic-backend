@@ -1,3 +1,8 @@
+---
+name: timatic-integration
+description: "Use when building a new third-party integration for Timatic or working in /integrations/. Integrations are path-based Composer packages under /integrations/{name}/ following the Jira pattern: OAuth 2.0 or API auth, Filament pages, a Saloon connector, and a mapping table linking external resources to Timatic customers and budgets."
+---
+
 # Timatic Integration Blueprint
 
 Use skill when user want add new third-party integration to Timatic. Integrations follow Jira OAuth package pattern: path-based composer package under `/integrations/{name}/` with OAuth 2.0, Filament pages, Saloon HTTP connector, and mapping table linking external resource (project, repository, board, etc.) to Timatic customers and/or budgets.
@@ -58,16 +63,11 @@ Ask user:
 }
 ```
 
-### 3. Config file
-```php
-// config/{name}.php
-return [
-    'client_id'     => env('{NAME}_CLIENT_ID'),
-    'client_secret' => env('{NAME}_CLIENT_SECRET'),
-    'redirect'      => env('{NAME}_REDIRECT_URI'),
-];
-```
-Add three env vars to `.env.example`.
+### 3. Config file *(OAuth only)*
+
+Only needed for OAuth integrations. See `docs/integration-oauth.md` for config file setup and `mergeConfigFrom` instructions.
+
+**Simple API auth** — no config file needed. All user-supplied values (base URL, credentials, etc.) are stored in `Integration.config` and read in `ServiceProvider::register()` when binding `ApiCredentials`.
 
 ### 4. Migration — mapping table
 ```php
@@ -90,22 +90,29 @@ Schema::create('{name}_{resource}_mappings', function (Blueprint $table) {
 **Simple API auth (basic auth / static token)** — skip steps 5a, 6, 7. Instead:
 - Create typed `ApiCredentials` readonly class with required fields (e.g. `baseUrl`, `username`, `apiToken`).
 - Bind in `ServiceProvider::register()` reading from `Integration::where('type', '{name}')->first()?->config[...] ?? ''`.
-- Connector constructor accepts `ApiCredentials`, sets `Authorization` in `defaultHeaders()`.
+- Connector constructor accepts `ApiCredentials`, implements `defaultAuth()` returning appropriate Saloon authenticator (`BasicAuthenticator`, `TokenAuthenticator`, etc.). Keep `defaultHeaders()` for non-auth headers only.
 - SettingsPage stores credentials in `Integration.config` (encrypted). No redirect/callback flow.
 - See TOPdesk integration (`integrations/topdesk/`) as reference implementation.
 
-For OAuth 2.0 implementation details (OAuthService pattern, controllers, routes), see `.claude/docs/integration-oauth.md`.
+For OAuth 2.0 implementation details (OAuthService pattern, controllers, routes), see `docs/integration-oauth.md`.
 
 ### 6. Saloon Connector
 - Extend `Saloon\Http\Connector`
 - **OAuth 2.0**: add `Saloon\Traits\OAuth2\AuthorizationCodeGrant` trait + implement `defaultOauthConfig()`; auth applied via `$connector->authenticate($authenticator)` before sending requests
 - **Simple auth**: implement `defaultAuth()` returning the appropriate Saloon authenticator (`TokenAuthenticator` for Bearer, `HeaderAuthenticator` for custom schemes like `Token`, `BasicAuthenticator` for basic auth)
 - Base URL: provider API root (use provider-specific identifier, e.g. `cloud_id`, from `integration.config`)
+- Paginated endpoints: use a paginator from `saloonphp/pagination-plugin`, never a hand-written loop or page DTO. Put it on the connector (`HasPagination`, see `integrations/rework/`) when the whole API paginates one way, on the request (`HasRequestPagination` + `Paginatable`, see `integrations/tempo/`) when endpoints paginate differently
 
 ### 7. Filament pages
 
+**Menu (sub-navigation):**
+- `IntegrationResource::getRecordSubNavigation()` builds the menu from the pages the type registered in its ServiceProvider. A page joins the menu by being registered, nothing else.
+- Every page defines `public static function getNavigationLabel(): string` with a `nav_label` key from the lang file of the package.
+- Never override `getSubNavigation()` or `getSubNavigationPosition()` on a page.
+- The menu follows the registration order, so register Settings first.
+- An integration with one page shows no menu.
+
 **SettingsPage:**
-- Sub-navigation: Settings | {Resource} Mapping
 - `name` field — rename integration.
 - Connected callout (workspace/account info)
 - Not-connected callout
@@ -115,24 +122,30 @@ For OAuth 2.0 implementation details (OAuthService pattern, controllers, routes)
 -- For actions, use `$this->redirect(request()->url());` in callback to refresh page.
 
 **MappingPage:**
-- `mount()`: sync resources from provider API if connected
+- `mount()`: sync resources from provider API only when connected and the integration has no mappings yet; after that only the "Refresh" action syncs
 - Table columns: identifier, name, customer.name, (budget.title if applicable)
 - Bulk action "Assign customer" — always
-- Bulk action "Assign budget" — only if budget mapping enabled (budget select filter by selected customer via reactive)
+- Bulk action "Assign budget" — only if budget mapping enabled (budget select lists the budgets of the selected customer via reactive, is `->disabled()` until a customer is chosen, and is cleared when the customer changes; a disabled field is left out of the form data, so read it with `?? null`)
+- Row action `assign` on every row — icon button (`heroicon-o-link`) that opens the form of the bulk action, filled with the values of that row (`->fillForm()`), so one row is linked without selecting it. A click on the row opens it too (`->recordAction('assign')`). Bulk and row action share one private `assignmentSchema()`.
+- Filters: one per linked field, never a single "unmapped" filter — `without_customer` (`common.filter_without_customer`, `No customer linked`) and, if budget mapping enabled, `without_budget` (`common.filter_without_budget`, `No budget linked`). Only the filter of the last field a mapping needs is `->default()`: budget when enabled, otherwise customer.
 - Header action "Refresh"
+- Last sync time: after a successful sync, re-read the integration and merge `{resources}_synced_at` (unix timestamp) into `Integration.config`. Show it under the table heading with `->description(fn () => ...)` as a closure, so the time is current in the response of the "Refresh" action itself: lang key `common.last_synced` (`Last refreshed: :at.`), formatted `d-m-Y H:i` in `config('timatic.preferred_timezone')`. Return `null` while no time is stored. See `integrations/jira/src/Filament/Pages/ProjectMappingPage.php`.
 
 ### 8. ServiceProvider
 ```php
-// register()
+// register(): the order of the pages is the order of the menu
 $types->register('{name}', [
     '{name}.settings'    => {Name}SettingsPage::class,
     '{name}.{resources}' => {Name}{Resource}MappingPage::class,
 ]);
+// The integration opens on the first registered page. To open on another one:
+// ->landingPage(fn (): string => {Name}{Resource}MappingPage::class)
 
 // boot()
 $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
 $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
 $this->mergeConfigFrom(__DIR__.'/../config/{name}.php', '{name}');
+$this->loadTranslationsFrom(__DIR__.'/../resources/lang', '{name}');
 // optional: $ticketProviders->register('{name}', TicketProvider::class);
 ```
 

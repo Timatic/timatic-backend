@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Concerns\ValidatedAttributes;
+use App\Models\EntrySuggestion;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -33,7 +34,10 @@ class EntryCreateRequest extends FormRequest
                 ),
                 'boolean',
             ],
-            'data.attributes.entrySuggestionId' => 'integer',
+            'data.attributes.entrySuggestionId' => [
+                Rule::excludeIf(fn () => EntrySuggestion::withTrashed()->whereKey($this->input('data.attributes.entrySuggestionId'))->doesntExist()),
+                'integer',
+            ],
             'data.attributes.ticketId' => 'string',
             'data.attributes.ticketType' => 'string',
             'data.attributes.ticketTitle' => 'string',
@@ -54,7 +58,7 @@ class EntryCreateRequest extends FormRequest
             'data.attributes.userId' => 'string|exists:users,id',
             'data.attributes.userFullName' => 'string',
             'data.attributes.userEmail' => 'email|string',
-            'data.attributes.description' => 'string',
+            'data.attributes.description' => 'nullable|string',
             'data.attributes.hasOvertime' => 'required|boolean',
             'data.attributes.hasCustomerOvertime' => 'required|boolean',
             'data.attributes.isInternal' => 'required_without:data.attributes.budgetId|boolean',

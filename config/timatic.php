@@ -17,5 +17,6 @@ return [
     'account_management_mail_address' => env('ACCOUNT_MANAGEMENT_MAIL_ADDRESS'),
     'preferred_timezone' => 'Europe/Amsterdam',
     'default_hourly_rate' => env('DEFAULT_HOURLY_RATE'),
+    'description_is_optional_with_ticket' => (bool) env('DESCRIPTION_IS_OPTIONAL_WITH_TICKET', false),
     'dev_api_key' => env('DEV_API_KEY'),
 ];

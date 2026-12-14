@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Event;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -9,6 +10,7 @@ use Saloon\Http\Faking\MockResponse;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\ExchangeCodeRequest;
+use Timatic\GoogleCalendar\Requests\ListEventsRequest;
 
 uses(RefreshDatabase::class);
 
@@ -31,7 +33,7 @@ it('asks google for calendar access on its own rather than at login', function (
     parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
 
     expect($location)->toStartWith('https://accounts.google.com/o/oauth2/v2/auth?')
-        ->and($query['scope'])->toBe('https://www.googleapis.com/auth/calendar.readonly')
+        ->and($query['scope'])->toBe('https://www.googleapis.com/auth/calendar.events.readonly')
         ->and($query['access_type'])->toBe('offline')
         ->and($query['redirect_uri'])->toBe('https://api.timatic.test/google-calendar/callback')
         ->and(Cache::get(OAuthService::STATE_CACHE_PREFIX.$query['state']))->toBe($user->id);
@@ -56,6 +58,7 @@ it('stores the calendar tokens the user granted', function () {
             'refresh_token' => 'a-refresh-token',
             'expires_in' => 3600,
         ]),
+        ListEventsRequest::class => MockResponse::make(['items' => []]),
     ]);
 
     $this->get(route('google_calendar.callback', ['code' => 'a-code', 'state' => 'a-nonce']))
@@ -66,6 +69,36 @@ it('stores the calendar tokens the user granted', function () {
     expect($connection->user_id)->toBe($user->id)
         ->and($connection->refresh_token)->toBe('a-refresh-token')
         ->and($connection->access_token)->toBe('an-access-token');
+});
+
+it('fetches the events of the past 30 days once the calendar is connected', function () {
+    $user = User::factory()->create();
+
+    Cache::put(OAuthService::STATE_CACHE_PREFIX.'a-nonce', $user->id);
+
+    MockClient::global([
+        ExchangeCodeRequest::class => MockResponse::make([
+            'access_token' => 'an-access-token',
+            'refresh_token' => 'a-refresh-token',
+            'expires_in' => 3600,
+        ]),
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'summary' => 'Kick-off',
+                    'start' => ['dateTime' => now()->subDays(29)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->subDays(29)->addHour()->toRfc3339String()],
+                ],
+            ],
+        ]),
+    ]);
+
+    $this->get(route('google_calendar.callback', ['code' => 'a-code', 'state' => 'a-nonce']));
+
+    expect(Event::sole()->title)->toBe('Kick-off')
+        ->and(Event::sole()->user_id)->toBe($user->id);
 });
 
 it('leaves the calendar unconnected when the user declines at google', function () {

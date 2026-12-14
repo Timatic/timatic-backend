@@ -25,6 +25,7 @@ use Illuminate\Support\Collection;
  * @property ?string $ticket_type
  * @property ?string $title
  * @property ?string $description
+ * @property ?array<string, mixed> $meta_data
  * @property ?string $customer_id
  * @property ?string $event_type_id
  * @property ?Carbon $started_at
@@ -36,6 +37,7 @@ use Illuminate\Support\Collection;
  * @property ?EventType $eventType
  * @property ?Source $source
  * @property ?Budget $budget
+ * @property ?User $user
  */
 class Event extends Model
 {
@@ -45,6 +47,10 @@ class Event extends Model
     use MassPrunable;
 
     public const RETENTION_DAYS = 30;
+
+    public const MAX_DURATION_HOURS = 24;
+
+    public const CLOCK_SKEW_TOLERANCE_MINUTES = 5;
 
     private const ESTIMATED_DURATION_MINUTES = 15;
 
@@ -58,6 +64,7 @@ class Event extends Model
         'ticket_type',
         'title',
         'description',
+        'meta_data',
         'customer_id',
         'event_type_id',
         'started_at',
@@ -79,6 +86,7 @@ class Event extends Model
             'ended_at' => 'datetime',
             'id' => 'integer',
             'is_internal' => 'boolean',
+            'meta_data' => 'array',
         ];
     }
 
@@ -88,6 +96,14 @@ class Event extends Model
     public function prunable(): Builder
     {
         return $this->newQuery()->where('created_at', '<', now()->subDays(self::RETENTION_DAYS));
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /**

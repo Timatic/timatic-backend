@@ -40,6 +40,8 @@
         "timatic/jira-integration": "1.0.0",
         "timatic/nmbrs-integration": "*",
         "timatic/rework-integration": "^1.0",
+        "timatic/tempo-integration": "1.0.0",
+        "timatic/topdesk-integration": "1.0.0",
         "webmozart/assert": "^2.1",
         "wikimedia/composer-merge-plugin": "^2.1"
     },
@@ -87,6 +89,14 @@
         {
             "type": "path",
             "url": "integrations/claude-code"
+        },
+        {
+            "type": "path",
+            "url": "integrations/tempo"
+        },
+        {
+            "type": "path",
+            "url": "integrations/topdesk"
         }
     ],
     "config": {
@@ -96,6 +106,11 @@
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
             "wikimedia/composer-merge-plugin": true
+        },
+        "policy": {
+            "cooldown": {
+                "period": "24 hours"
+            }
         }
     },
     "extra": {

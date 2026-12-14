@@ -7,15 +7,22 @@ use App\Models\Integration;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Artisan;
+use Saloon\Exceptions\Request\RequestException;
+use Timatic\Rework\ApiKey;
+use Timatic\Rework\Commands\SyncLeaveFromReworkCommand;
+use Timatic\Rework\CompanyId;
+use Timatic\Rework\Connector;
+use Timatic\Rework\Exceptions\LeaveSyncMisconfiguredException;
+use Timatic\Rework\Requests\GetUsersRequest;
 
 /**
  * @property Schema $form
@@ -36,23 +43,9 @@ class SettingsPage extends Page
         return $this->getIntegration()->display_title;
     }
 
-    public static function getSubNavigationPosition(): SubNavigationPosition
+    public static function getNavigationLabel(): string
     {
-        return SubNavigationPosition::Start;
-    }
-
-    public function getSubNavigation(): array
-    {
-        $record = $this->getRecord();
-
-        return [
-            NavigationItem::make('Instellingen')
-                ->url(SettingsPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === SettingsPage::getUrl(['record' => $record])),
-            NavigationItem::make('Gebruikers')
-                ->url(UserMappingPage::getUrl(['record' => $record]))
-                ->isActiveWhen(fn () => request()->url() === UserMappingPage::getUrl(['record' => $record])),
-        ];
+        return __('rework::rework.settings.nav_label');
     }
 
     public function mount(int|string $record): void
@@ -107,10 +100,43 @@ class SettingsPage extends Page
                     ->successRedirectUrl(IntegrationResource::getUrl('index')),
             ]),
 
+            Action::make('syncLeave')
+                ->label(__('rework::rework.settings.action_sync_leave'))
+                ->visible(fn (): bool => filled($this->getIntegration()->config['api_key'] ?? null) && ($this->getIntegration()->config['sync_leave_enabled'] ?? true))
+                ->schema([
+                    DatePicker::make('from')
+                        ->label(__('rework::rework.settings.field_sync_leave_from'))
+                        ->default(today(config('timatic.preferred_timezone')))
+                        ->maxDate(today(config('timatic.preferred_timezone')))
+                        ->required(),
+                ])
+                ->action(function (array $data): void {
+                    try {
+                        Artisan::call(SyncLeaveFromReworkCommand::class, ['--from' => $data['from']]);
+                    } catch (RequestException) { // @phpstan-ignore catch.neverThrown (Artisan::call rethrows the exceptions of the command)
+                        Notification::make()->title(__('rework::rework.settings.notification_credentials_rejected'))->danger()->send();
+
+                        return;
+                    } catch (LeaveSyncMisconfiguredException) { // @phpstan-ignore catch.neverThrown
+                        Notification::make()->title(__('rework::rework.settings.notification_missing_leave_budget'))->danger()->send();
+
+                        return;
+                    }
+
+                    Notification::make()->title(__('rework::rework.settings.notification_leave_synced'))->success()->send();
+                }),
+
             Action::make('save')
                 ->label('Opslaan')
-                ->action(function (): void {
+                ->action(function (Action $action): void {
                     $data = $this->form->getState();
+
+                    $connector = new Connector(new ApiKey($data['api_key']), new CompanyId($data['company_id']));
+
+                    if ($connector->send(new GetUsersRequest)->failed()) {
+                        Notification::make()->title(__('rework::rework.settings.notification_credentials_rejected'))->danger()->send();
+                        $action->halt();
+                    }
 
                     $config = array_merge($this->getIntegration()->config ?? [], [
                         'api_key' => $data['api_key'],
@@ -123,7 +149,7 @@ class SettingsPage extends Page
                         'config' => $config,
                     ]);
 
-                    Notification::make()->title('Instellingen opgeslagen.')->success()->send();
+                    Notification::make()->title(__('rework::rework.settings.notification_saved'))->success()->send();
                 }),
         ];
     }

@@ -16,9 +16,9 @@ class ServiceProvider extends BaseServiceProvider
     {
         $this->callAfterResolving(IntegrationTypeRegistry::class, function (IntegrationTypeRegistry $types): void {
             $types->register(self::INTEGRATION_TYPE, [
-                'exact-globe.ledger-mapping' => LedgerMappingPage::class,
                 'exact-globe.settings' => SettingsPage::class,
-            ]);
+                'exact-globe.ledger-mapping' => LedgerMappingPage::class,
+            ])->landingPage(fn (): string => LedgerMappingPage::class);
         });
     }
 
@@ -27,5 +27,6 @@ class ServiceProvider extends BaseServiceProvider
         $exportProviders->register(self::INTEGRATION_TYPE, ExportProvider::class);
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', self::INTEGRATION_TYPE);
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', self::INTEGRATION_TYPE);
     }
 }

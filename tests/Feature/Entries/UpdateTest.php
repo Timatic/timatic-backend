@@ -97,6 +97,28 @@ it('updates an entry by the owner when not locked', function () {
     expect($entry->description)->toEqual($description);
 });
 
+it('clears the description of an entry', function () {
+    /** @var User $user */
+    $user = $this->loginUser();
+
+    $entry = provisionEntry(provisionBudget(), [
+        'user_id' => $user->id,
+        'description' => 'first version',
+        'started_at' => Carbon::now(),
+        'ended_at' => Carbon::now()->addHour(),
+    ]);
+
+    $this->patchJson('entries/'.$entry->id, [
+        'id' => (string) $entry->id,
+        'type' => 'entries',
+        'attributes' => [
+            'description' => '',
+        ],
+    ])->assertSuccessful();
+
+    expect($entry->refresh()->description)->toBeNull();
+});
+
 it('refuses an update whose id differs from the entry in the url', function () {
     /** @var User $user */
     $user = $this->loginUser();

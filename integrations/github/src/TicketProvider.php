@@ -270,7 +270,7 @@ final class TicketProvider implements TicketProviderInterface
             id: $issue->key(),
             number: $issue->key(),
             title: $issue->title,
-            created_at: $issue->createdAt,
+            opened_at: $issue->createdAt,
             closed_at: $issue->closedAt,
             url: $issue->htmlUrl,
             actions: $actions ?? new Collection,

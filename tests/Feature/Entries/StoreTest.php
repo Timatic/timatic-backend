@@ -332,3 +332,30 @@ it('stores an entry created by an api token', function () {
         ],
     ])->assertSuccessful();
 });
+
+it('stores an entry with a ticket and an empty description', function () {
+    $customer = Customer::factory()->create();
+
+    $this->loginUser();
+
+    $this->postJson('entries', [
+        'data' => [
+            'type' => 'entries',
+            'attributes' => [
+                'ticketNumber' => 'PIO-123',
+                'description' => '',
+                'customerId' => (string) $customer->id,
+                'startedAt' => Carbon::now()->subDay(),
+                'endedAt' => Carbon::now()->subDay()->addHour(),
+                'entryType' => 'regular',
+                'isInternal' => true,
+                'hasOvertime' => false,
+                'hasCustomerOvertime' => false,
+            ],
+        ],
+    ])->assertCreated();
+
+    expect(Entry::sole())
+        ->ticket_number->toBe('PIO-123')
+        ->description->toBeNull();
+});

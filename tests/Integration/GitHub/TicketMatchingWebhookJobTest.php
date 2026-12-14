@@ -4,6 +4,7 @@ use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\Integration;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Saloon\Http\Faking\MockClient;
@@ -57,7 +58,13 @@ it('resolves a bare issue reference in a commit message against the delivering r
 
     expect(Event::sole())
         ->ticket_number->toBe('acme/api#42')
-        ->ticket_type->toBe('issue');
+        ->ticket_type->toBe('issue')
+        ->and(Ticket::sole())
+        ->integration_id->toBe($integration->id)
+        ->number->toBe('acme/api#42')
+        ->type->toBe('issue')
+        ->title->toBe('Login fails on Safari')
+        ->url->toBe('https://github.com/acme/api/issues/42');
 });
 
 it('resolves a fully qualified issue key in a branch name', function () {

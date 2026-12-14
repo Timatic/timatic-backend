@@ -29,7 +29,9 @@ uses(TestCase::class, RefreshDatabase::class)
         'Unit',
         '../integrations/nmbrs/tests',
         '../integrations/exact-globe/tests',
-        '../integrations/claude-code/tests'
+        '../integrations/claude-code/tests',
+        '../integrations/rework/tests',
+        '../integrations/topdesk/tests'
     );
 
 /*

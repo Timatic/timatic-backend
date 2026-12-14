@@ -37,6 +37,7 @@ class ServiceProvider extends BaseServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'rework');
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'rework');
 
         $this->commands([
             SyncLeaveFromReworkCommand::class,

@@ -26,6 +26,7 @@ use App\Http\Controllers\Entries\MarkEntryAsInvoicedController;
 use App\Http\Controllers\Exports\ExportEmailController;
 use App\Http\Controllers\Exports\ExportFormatController;
 use App\Http\Controllers\Exports\GetBudgetEntriesExportController;
+use App\Http\Controllers\Integrations\GetTicketTimelineController;
 use App\Http\Controllers\Integrations\GitRepositoryMappingController;
 use App\Http\Controllers\Integrations\TicketController;
 use App\Http\Controllers\Overtimes\ApproveOvertimeController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\Overtimes\OvertimeController;
 use App\Http\Controllers\Reports\GetDailyProgressController;
 use App\Http\Controllers\Reports\GetTimeSpentTotalsController;
 use App\Http\Controllers\Reports\GetUserCustomerHoursAggregatesController;
+use App\Http\Controllers\Settings\ShowSettingsController;
 use App\Http\Controllers\Suggestions\EntrySuggestionController;
 use App\Http\Controllers\Suggestions\EventController;
 use App\Http\Controllers\Suggestions\SuggestionIntegrationController;
@@ -62,6 +64,8 @@ Route::middleware([
     ImpersonateUsers::class,
 ])->group(function () {
     Route::get('me', ShowCurrentUserController::class)->name('me');
+
+    Route::get('settings', ShowSettingsController::class)->name('settings.show');
 
     Route::get('daily-progress', GetDailyProgressController::class)->name('daily-progress');
 
@@ -109,7 +113,7 @@ Route::middleware([
 
     Route::apiResource('permissions', PermissionController::class)->only('index', 'store');
 
-    Route::apiResource('roles', RoleController::class)->only('index', 'store', 'update');
+    Route::apiResource('roles', RoleController::class)->only('index', 'store', 'update', 'destroy');
 
     Route::apiResource('corrections', CorrectionController::class)->only('store', 'update');
 
@@ -125,6 +129,7 @@ Route::middleware([
 
     Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
     Route::get('tickets/{key}', [TicketController::class, 'show'])->name('tickets.show');
+    Route::get('tickets/{key}/timeline', GetTicketTimelineController::class)->name('tickets.timeline');
 
     Route::get('git-repository-mappings', [GitRepositoryMappingController::class, 'index'])->name('git-repository-mappings.index');
 

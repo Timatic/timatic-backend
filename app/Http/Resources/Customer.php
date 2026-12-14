@@ -20,7 +20,8 @@ class Customer extends JsonApiResource
         return [
             'externalId' => $this->unless($isSharedWithCustomer, $this->external_id),
             'name' => $this->name,
-            'hourlyRate' => $this->unless($isSharedWithCustomer, $this->hourly_rate ?? config('timatic.default_hourly_rate')),
+            'color' => $this->color,
+            'hourlyRate' => $this->unless($isSharedWithCustomer, $this->hourly_rate),
             'isOwnOrganization' => $this->is_own_organization,
             'createdAt' => $this->created_at,
             'updatedAt' => $this->updated_at,

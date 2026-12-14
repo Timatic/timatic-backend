@@ -6,11 +6,17 @@ use App\DataTransferObjects\Ticket;
 use App\DataTransferObjects\TicketMapping;
 use App\Models\Customer;
 use App\Models\Integration;
+use App\Models\Ticket as KnownTicket;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class TicketService
 {
+    private const string MISS_CACHE_PREFIX = 'tickets.miss.';
+
+    private const int HOURS_A_TICKET_STAYS_CACHED = 24;
+
     public function __construct(private readonly TicketProviderRegistry $registry) {}
 
     /** @return Collection<int, Ticket> */
@@ -43,15 +49,33 @@ class TicketService
         $providers = $this->providersMatching($key)
             ->whenEmpty(fn () => $this->resolveProviders());
 
-        foreach ($providers as $provider) {
+        foreach ($providers as $integrationId => $provider) {
             $ticket = $provider->fetchTicketByKey($key);
 
             if ($ticket !== null) {
+                $this->remember($ticket, $integrationId);
+
                 return $ticket;
             }
         }
 
         return null;
+    }
+
+    public function hasCachedTicket(string $key): bool
+    {
+        return Cache::has(self::MISS_CACHE_PREFIX.$key)
+            || KnownTicket::query()
+                ->where('number', $key)
+                ->where('cached_at', '>', now()->subHours(self::HOURS_A_TICKET_STAYS_CACHED))
+                ->exists();
+    }
+
+    public function lookUpTicket(string $key): void
+    {
+        if ($this->fetchTicketByKey($key) === null) {
+            Cache::put(self::MISS_CACHE_PREFIX.$key, true, now()->addHours(self::HOURS_A_TICKET_STAYS_CACHED));
+        }
     }
 
     public function findMappingByTicketKey(string $key): ?TicketMapping
@@ -73,6 +97,23 @@ class TicketService
         return array_map(fn ($class) => $class::ticketKeyPattern(), $this->registry->all());
     }
 
+    private function remember(Ticket $ticket, int $integrationId): void
+    {
+        KnownTicket::query()->updateOrCreate(
+            ['number' => $ticket->number],
+            [
+                'integration_id' => $integrationId,
+                'external_id' => $ticket->id,
+                'type' => $ticket->type,
+                'title' => $ticket->title,
+                'url' => $ticket->url,
+                'opened_at' => $ticket->opened_at,
+                'closed_at' => $ticket->closed_at,
+                'cached_at' => now(),
+            ],
+        );
+    }
+
     /** @return Collection<int, TicketProviderInterface> */
     private function providersMatching(string $key): Collection
     {
@@ -84,9 +125,9 @@ class TicketService
     private function resolveProviders(): Collection
     {
         return collect(Integration::whereIn('type', array_keys($this->registry->all()))->get())
-            ->map(fn (Integration $integration) => $this->registry->makeProvider(
+            ->mapWithKeys(fn (Integration $integration) => [$integration->id => $this->registry->makeProvider(
                 $integration->type,
                 [...($integration->config ?? []), 'integration_id' => $integration->id],
-            ));
+            )]);
     }
 }

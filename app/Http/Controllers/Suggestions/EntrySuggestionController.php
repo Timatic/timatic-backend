@@ -34,7 +34,7 @@ class EntrySuggestionController extends Controller implements HasMiddleware
 
     public function index(EntrySuggestionCollectionRequest $request): AnonymousResourceCollection
     {
-        $query = EntrySuggestion::query()->with('activities');
+        $query = EntrySuggestion::query()->with('activities')->has('activities')->whereDoesntHave('entry');
 
         /** @var Authenticatable $user */
         $user = $request->user();
@@ -51,7 +51,8 @@ class EntrySuggestionController extends Controller implements HasMiddleware
                 AllowedInclude::custom('activities', new IncludedRelationship),
                 AllowedInclude::custom('activities.events', new IncludedRelationship),
                 AllowedInclude::custom('activities.events.source', new IncludedRelationship),
-                AllowedInclude::custom('activities.eventType', new IncludedRelationship),
+                AllowedInclude::custom('activities.events.eventType', new IncludedRelationship),
+                AllowedInclude::custom('ticket', new IncludedRelationship),
             ])
             ->jsonPaginate();
 
@@ -60,7 +61,7 @@ class EntrySuggestionController extends Controller implements HasMiddleware
 
     public function show(EntrySuggestion $entrySuggestion): EntrySuggestionResource
     {
-        $entrySuggestion->load(['activities.events.source', 'activities.eventType']);
+        $entrySuggestion->load(['activities.events.source', 'activities.events.eventType']);
 
         return new EntrySuggestionResource($entrySuggestion);
     }

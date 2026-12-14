@@ -17,9 +17,9 @@ class Ticket extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         return [
-            'key' => $this->number,
+            'number' => $this->number,
             'title' => $this->title,
-            'createdAt' => $this->created_at->toISOString(),
+            'createdAt' => $this->opened_at->toISOString(),
             'closedAt' => $this->closed_at?->toISOString(),
             'url' => $this->url,
             'customerId' => $this->customer_id === null ? null : (string) $this->customer_id,

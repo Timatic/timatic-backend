@@ -13,11 +13,6 @@ readonly class ReworkLeaveSlot
         public bool $allDay,
     ) {}
 
-    public function isToday(): bool
-    {
-        return $this->date->isToday();
-    }
-
     public function minutesForDay(): int
     {
         return (int) floor($this->hours * 60);
