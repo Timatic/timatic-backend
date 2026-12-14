@@ -172,6 +172,29 @@ it('does not create an event for a calendar event marked as private', function (
     expect(Event::count())->toBe(0);
 });
 
+it('does not create an event for a calendar item that marks absence or a working location', function (string $eventType) {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'eventType' => $eventType,
+                    'summary' => 'Papa dag',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::count())->toBe(0);
+})->with(['outOfOffice', 'workingLocation']);
+
 it('does not create an event for a calendar event marked as confidential', function () {
     $connection = GoogleCalendarConnection::factory()->create();
 
