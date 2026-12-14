@@ -69,8 +69,8 @@ class SyncUserCalendarJob implements ShouldQueue
             }
 
             $unbookedStoredEvents
-                ->filter(fn (Event $event): bool => ($event->meta_data['googleEventId'] ?? null) === $calendarEvent->googleEventId
-                    && ! ($event->started_at?->eq($calendarEvent->startedAt) && $event->ended_at->eq($calendarEvent->endedAt)))
+                ->whereStrict('meta_data.googleEventId', $calendarEvent->googleEventId)
+                ->reject(fn (Event $event): bool => $event->started_at?->eq($calendarEvent->startedAt) && $event->ended_at->eq($calendarEvent->endedAt))
                 ->each->delete();
 
             if (! $calendarEvent->startedAt->between($startedAfter, now())) {

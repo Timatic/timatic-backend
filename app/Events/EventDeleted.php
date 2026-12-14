@@ -10,17 +10,7 @@ class EventDeleted
 {
     use Dispatchable, SerializesModels;
 
-    protected Event $event;
-
-    /**
-     * Create a new event instance.
-     *
-     * @return void
-     */
-    public function __construct(Event $event)
-    {
-        $this->event = $event;
-    }
+    public function __construct(protected Event $event) {}
 
     public function getEvent(): Event
     {
