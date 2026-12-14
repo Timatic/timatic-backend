@@ -26,7 +26,7 @@ it('creates a share link and stores only the hash of its token', function () {
 
     $token = Str::after($response->json('data.attributes.url'), '#');
     expect($token)->toHaveLength(48)
-        ->and($response->json('data.attributes.url'))->toBe("https://app.timatic.test/shared-customers/{$customer->id}#{$token}")
+        ->and($response->json('data.attributes.url'))->toBe("https://app.timatic.test/budget-portal#{$token}")
         ->and($customer->refresh()->share_token_hash)->toBe(hash('sha256', $token));
     $this->getJson("customers/{$customer->id}")->assertJsonPath('data.attributes.isShared', true);
 });

@@ -19,7 +19,7 @@ class CustomerShareLink extends JsonApiResource
     {
         return [
             /** The token sits in the fragment so it never reaches server logs. */
-            'url' => rtrim((string) config('app.frontend_url'), '/')."/shared-customers/{$this->customerId}#{$this->token}",
+            'url' => rtrim((string) config('app.frontend_url'), '/')."/budget-portal#{$this->token}",
         ];
     }
 
