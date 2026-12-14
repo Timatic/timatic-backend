@@ -8,9 +8,7 @@ use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Models\Entry;
 use App\Models\Integration;
-use App\Services\ClosedMonthDateService;
 use App\Services\EntryEnricher;
-use App\Services\EntryLockedDateService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
@@ -24,8 +22,8 @@ use Timatic\Tempo\DataTransferObjects\TempoWorklog;
 /**
  * Copies Tempo worklogs to entries, with the issue, author and project mapping of the Jira instance Tempo runs on.
  * In a project mapped per epic the mapping of the issue's epic comes first. Entries are matched on the worklog id,
- * so importing the same worklog twice is harmless. Entries that are invoiced or in a locked period are left
- * untouched and logged. A worklog without a mapped author, epic or project is skipped, and the Tempo integration
+ * so importing the same worklog twice is harmless. Tempo is leading, so a change reaches the entry also in a locked
+ * period; only invoiced and corrected entries are left untouched and logged. A worklog without a mapped author, epic or project is skipped, and the Tempo integration
  * remembers that Jira account, epic or project so its settings can link to exactly those.
  *
  * @arch-ignore app-boundary: turns worklogs into entries with the enricher and lock rules of the core
@@ -97,8 +95,8 @@ final class WorklogImporter
                     continue;
                 }
 
-                if ($entry !== null && $this->isLocked($entry)) {
-                    Log::warning("Tempo worklog {$worklog->id} changed but entry {$entry->id} is locked or invoiced");
+                if ($entry !== null && $this->isInvoicedOrCorrected($entry)) {
+                    Log::warning("Tempo worklog {$worklog->id} changed but entry {$entry->id} is invoiced or corrected");
 
                     continue;
                 }
@@ -143,8 +141,8 @@ final class WorklogImporter
 
         try {
             foreach (Entry::query()->whereIn('external_id', $worklogIds)->get() as $entry) {
-                if ($this->isLocked($entry)) {
-                    Log::warning("Tempo worklog {$entry->external_id} deleted but entry {$entry->id} is locked or invoiced");
+                if ($this->isInvoicedOrCorrected($entry)) {
+                    Log::warning("Tempo worklog {$entry->external_id} deleted but entry {$entry->id} is invoiced or corrected");
 
                     continue;
                 }
@@ -262,12 +260,8 @@ final class WorklogImporter
         );
     }
 
-    private function isLocked(Entry $entry): bool
+    private function isInvoicedOrCorrected(Entry $entry): bool
     {
-        if ($entry->is_locked || $entry->is_invoiced || $entry->user === null) {
-            return true;
-        }
-
-        return (new EntryLockedDateService($entry->user, new ClosedMonthDateService($entry->user)))->get()->isAfter($entry->started_at);
+        return $entry->is_invoiced || $entry->is_locked;
     }
 }
