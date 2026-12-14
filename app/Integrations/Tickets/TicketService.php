@@ -91,6 +91,26 @@ class TicketService
         return null;
     }
 
+    public function findTicketInText(string ...$texts): ?Ticket
+    {
+        $key = $this->findTicketKeyInText(...$texts);
+
+        return $key === null ? null : $this->fetchTicketByKey($key);
+    }
+
+    public function findTicketKeyInText(string ...$texts): ?string
+    {
+        foreach ($this->ticketKeyPatterns() as $pattern) {
+            foreach ($texts as $text) {
+                if (preg_match('/\b('.$pattern.')\b/i', $text, $matches)) {
+                    return str_contains($matches[1], '#') ? $matches[1] : strtoupper($matches[1]);
+                }
+            }
+        }
+
+        return null;
+    }
+
     /** @return array<string, string> */
     public function ticketKeyPatterns(): array
     {

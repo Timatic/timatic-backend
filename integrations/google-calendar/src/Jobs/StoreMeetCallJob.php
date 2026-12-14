@@ -51,7 +51,7 @@ class StoreMeetCallJob implements ShouldQueue
             return;
         }
 
-        $ticket = $this->findTicket($ticketService, $calendarEvent->title, $calendarEvent->description ?? '');
+        $ticket = $ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
 
         $this->storeEvent(
             $calendarEvent->title,
@@ -90,19 +90,6 @@ class StoreMeetCallJob implements ShouldQueue
             ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $this->meetingCode && ! $calendarEvent->isPrivate())
             ->sortBy(fn (CalendarEvent $calendarEvent): float => abs($calendarEvent->startedAt->diffInSeconds($this->startedAt)))
             ->first();
-    }
-
-    private function findTicket(TicketService $ticketService, string ...$texts): ?Ticket
-    {
-        foreach ($ticketService->ticketKeyPatterns() as $pattern) {
-            foreach ($texts as $text) {
-                if (preg_match('/\b('.$pattern.')\b/i', $text, $matches)) {
-                    return $ticketService->fetchTicketByKey(strtoupper($matches[1]));
-                }
-            }
-        }
-
-        return null;
     }
 
     private function storeEvent(?string $title, ?Ticket $ticket, ?int $customerId): void

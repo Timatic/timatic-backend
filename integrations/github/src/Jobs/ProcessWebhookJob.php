@@ -68,17 +68,11 @@ abstract class ProcessWebhookJob implements ShouldQueue
 
     protected function findTicket(TicketService $ticketService, string ...$texts): ?Ticket
     {
-        foreach ($ticketService->ticketKeyPatterns() as $pattern) {
-            foreach ($texts as $text) {
-                if (preg_match('/\b('.$pattern.')\b/i', $text, $matches)) {
-                    $key = $matches[1];
+        $key = $ticketService->findTicketKeyInText(...$texts);
 
-                    return $ticketService->fetchTicketByKey(str_contains($key, '#') ? $key : strtoupper($key));
-                }
-            }
-        }
-
-        return $this->findIssueReference($ticketService, ...$texts);
+        return $key === null
+            ? $this->findIssueReference($ticketService, ...$texts)
+            : $ticketService->fetchTicketByKey($key);
     }
 
     /**
