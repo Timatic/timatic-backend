@@ -4,8 +4,8 @@ Tempo strips the author and description from the worklogs it mirrors into Jira, 
 read from Tempo. Add a Tempo integration in the admin with a Tempo API token and the Jira instance
 Tempo runs on, then switch on "Sync Tempo worklogs to Timatic entries". Every fifteen minutes the
 worklogs changed or deleted since the previous run are copied to entries, with the customer and
-budget of the Jira project mapping. Entries that are invoiced or in a locked period are left
-untouched and logged. The first run starts from the current moment. To run the sync by hand:
+budget of the Jira project mapping. Tempo is leading: a change also reaches an entry in a locked
+period or a closed month. Only invoiced and corrected entries are left untouched and logged. The first run starts from the current moment. To run the sync by hand:
 
 ```bash
 php artisan tempo:sync-worklogs

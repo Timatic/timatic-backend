@@ -107,6 +107,41 @@ it('updates the entry of a worklog that was changed in Tempo', function () {
         ->and($entry->minutes_spent)->toBe(120);
 });
 
+it('updates the entry of a worklog that was changed in Tempo after its month was closed', function () {
+    // Given
+    $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
+    Integration::factory()->create(['type' => 'tempo', 'config' => ['api_token' => 'tempo-token', 'jira_integration_id' => $jira->id, 'sync_to_timatic' => true, 'worklog_sync_updated_since' => 1794873600000, 'worklog_sync_deleted_since' => 1794873600000]]);
+    $budget = Budget::factory()->has(BudgetVersion::factory()->state(['effective_from' => now()->subYear(), 'effective_to' => null]))->create(['started_at' => now()->subYear()]);
+    ProjectMapping::query()->create(['integration_id' => $jira->id, 'project_key' => 'ACME', 'project_name' => 'Acme', 'customer_id' => $budget->customer_id, 'budget_id' => $budget->id]);
+    $user = User::factory()->create(['email' => 'ann@example.com']);
+    $startedAt = now()->subMonths(2)->setTime(8, 0);
+    $entry = Entry::factory()->for($user)->create(['external_id' => '70002', 'started_at' => $startedAt, 'ended_at' => $startedAt->copy()->addMinutes(30)]);
+    MockClient::global([
+        GetWorklogsRequest::class => MockResponse::make(['metadata' => ['count' => 1], 'results' => [[
+            'tempoWorklogId' => 70002,
+            'issue' => ['id' => 21840],
+            'timeSpentSeconds' => 27000,
+            'startDateTimeUtc' => $startedAt->toIso8601ZuluString(),
+            'description' => 'Inschatten en onderzoek',
+            'updatedAt' => '2026-11-18T12:00:00Z',
+            'author' => ['accountId' => 'acc-1'],
+        ]]]),
+        GetDeletedWorklogsRequest::class => MockResponse::make(['metadata' => ['count' => 0], 'results' => []]),
+        GetIssuesRequest::class => MockResponse::make(['issues' => [[
+            'id' => '21840',
+            'key' => 'ACME-12',
+            'fields' => ['summary' => 'Login fails on Safari', 'issuetype' => ['name' => 'Bug'], 'created' => '2026-09-01T10:00:00.000+0000'],
+        ]]]),
+        GetUserByAccountIdRequest::class => MockResponse::make(['accountId' => 'acc-1', 'emailAddress' => 'ann@example.com']),
+    ]);
+
+    // When
+    $this->artisan('tempo:sync-worklogs')->assertSuccessful();
+
+    // Then
+    expect($entry->refresh()->minutes_spent)->toBe(450);
+});
+
 it('removes the entry of a worklog that was deleted in Tempo', function () {
     // Given
     $jira = Integration::factory()->create(['type' => 'jira', 'config' => ['access_token' => 'token', 'cloud_id' => 'cloud-1', 'expires_at' => now()->addHour()->timestamp]]);
