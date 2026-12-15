@@ -140,7 +140,7 @@ test('the unique id combines user and date', function () {
     expect((new RebuildUserDay(1, '2026-07-16'))->uniqueId())->toBe('1:2026-07-16');
 });
 
-test('a customerless event takes customer and budget from the entry booked on the previous event of its sequence', function () {
+test('a customerless event takes customer, budget and ticket from the entry booked on the previous event of its sequence', function () {
     Illuminate\Support\Facades\Event::fake([EventCreated::class]);
     $user = User::factory()->create();
     $source = Source::factory()->create();
@@ -170,6 +170,7 @@ test('a customerless event takes customer and budget from the entry booked on th
         'entry_suggestion_id' => $usedSuggestion->id,
         'customer_id' => $budget->customer_id,
         'budget_id' => $budget->id,
+        'ticket_number' => 'TIC-1',
         'is_internal' => false,
         'started_at' => $previousMeeting->started_at,
         'ended_at' => $previousMeeting->ended_at,
@@ -191,6 +192,7 @@ test('a customerless event takes customer and budget from the entry booked on th
     $suggestion = EntrySuggestion::query()->where('date', '2026-07-16')->sole();
     expect((int) $suggestion->customer_id)->toBe($budget->customer_id)
         ->and($suggestion->budget_id)->toBe($budget->id)
+        ->and($suggestion->ticket_number)->toBe('TIC-1')
         ->and($suggestion->is_internal)->toBeFalse();
 });
 
@@ -224,6 +226,7 @@ test('a dismissed suggestion for the customer learned from the event sequence st
         'entry_suggestion_id' => $usedSuggestion->id,
         'customer_id' => $budget->customer_id,
         'budget_id' => $budget->id,
+        'ticket_number' => null,
         'is_internal' => false,
         'started_at' => $previousMeeting->started_at,
         'ended_at' => $previousMeeting->ended_at,

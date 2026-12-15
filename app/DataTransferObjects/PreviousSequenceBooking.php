@@ -11,6 +11,7 @@ readonly class PreviousSequenceBooking
         public string $externalId,
         public string $customerId,
         public ?int $budgetId,
+        public ?string $ticketNumber,
         public bool $isInternal,
         public CarbonInterface $startedAt,
     ) {}

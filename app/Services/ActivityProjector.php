@@ -64,7 +64,7 @@ class ActivityProjector
                 continue;
             }
 
-            if ($event->ticket_number === null) {
+            if ($this->ticketNumber($event) === null) {
                 $match = $this->findChainableActivity($event,
                     fn (Activity $a) => $a->customer_id === $customerId
                         && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
@@ -81,7 +81,7 @@ class ActivityProjector
 
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
-                    && $a->ticket_number === $event->ticket_number
+                    && $a->ticket_number === $this->ticketNumber($event)
                     && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
             );
 
@@ -242,7 +242,7 @@ class ActivityProjector
         $activity->user_id = $event->user_id;
         $activity->budget_id = $this->budgetId($event);
         $activity->ticket_id = $event->ticket_id;
-        $activity->ticket_number = $event->ticket_number;
+        $activity->ticket_number = $this->ticketNumber($event);
         $activity->ticket_type = $event->ticket_type;
         $activity->title = $event->title;
         $activity->description = $event->description;
@@ -338,17 +338,12 @@ class ActivityProjector
 
     private function budgetId(Event $event): ?int
     {
-        if ($event->budget_id !== null) {
-            return $event->budget_id;
-        }
+        return $event->budget_id ?? $this->previousBookingForCustomerOf($event)?->budgetId;
+    }
 
-        $previousBooking = $this->previousBookingOf($event);
-
-        if ($previousBooking === null || $previousBooking->customerId !== $this->customerId($event)) {
-            return null;
-        }
-
-        return $previousBooking->budgetId;
+    private function ticketNumber(Event $event): ?string
+    {
+        return $event->ticket_number ?? $this->previousBookingForCustomerOf($event)?->ticketNumber;
     }
 
     private function isInternal(Event $event): ?bool
@@ -360,6 +355,13 @@ class ActivityProjector
         $previousBooking = $this->previousBookingOf($event);
 
         return $previousBooking === null ? $event->is_internal : $previousBooking->isInternal;
+    }
+
+    private function previousBookingForCustomerOf(Event $event): ?PreviousSequenceBooking
+    {
+        $previousBooking = $this->previousBookingOf($event);
+
+        return $previousBooking?->customerId === $this->customerId($event) ? $previousBooking : null;
     }
 
     private function previousBookingOf(Event $event): ?PreviousSequenceBooking
