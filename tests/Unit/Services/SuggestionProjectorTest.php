@@ -394,6 +394,35 @@ test('customerless parts of one split event bundle into one suggestion', functio
         ->and($suggestions[0]->activities)->toHaveCount(2);
 });
 
+test('parts of one event that joined work on different budgets stay in separate suggestions', function () {
+    $event = new Event;
+    $event->id = 1;
+    $first = new Activity;
+    $first->user_id = 1;
+    $first->customer_id = 'customerX';
+    $first->budget_id = 7;
+    $first->started_at = Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam');
+    $first->ended_at = Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam');
+    $first->setRelation('events', collect([$event]));
+    $second = new Activity;
+    $second->user_id = 1;
+    $second->customer_id = 'customerX';
+    $second->budget_id = 8;
+    $second->started_at = Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam');
+    $second->ended_at = Carbon::parse('2026-07-16 10:30', 'Europe/Amsterdam');
+    $second->setRelation('events', collect([$event]));
+
+    $suggestions = (new SuggestionProjector)->project(
+        collect([$first, $second]),
+        collect(),
+        Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
+    );
+
+    expect($suggestions)->toHaveCount(2)
+        ->and($suggestions[0]->budget_id)->toBe(7)
+        ->and($suggestions[1]->budget_id)->toBe(8);
+});
+
 test('ticketless work of a customer is one suggestion, even with work on a ticket in between', function () {
     $morning = new Activity;
     $morning->user_id = 1;

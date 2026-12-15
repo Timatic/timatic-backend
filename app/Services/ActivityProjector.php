@@ -259,6 +259,10 @@ class ActivityProjector
     {
         $activity->events->push($event);
 
+        if ($activity->ticket_number === $this->ticketNumber($event)) {
+            $activity->budget_id ??= $this->budgetId($event);
+        }
+
         $timeOfEvent = $activity->replicate(except: ['started_at', 'ended_at']);
         $timeOfEvent->started_at = Carbon::instance($event->effectiveStart());
         $timeOfEvent->ended_at = $event->ended_at;
@@ -282,6 +286,7 @@ class ActivityProjector
                 : [$neighbour, $activity];
 
             $kept->setRelation('events', $kept->events->concat($absorbed->events)->unique(null, true)->values());
+            $kept->budget_id ??= $absorbed->budget_id;
             $kept->started_at = $kept->started_at->min($absorbed->started_at);
             $kept->ended_at = $kept->ended_at->max($absorbed->ended_at);
             $this->activities = $this->activities->reject(fn (Activity $other) => $other === $absorbed)->values();

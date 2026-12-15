@@ -37,7 +37,7 @@ class SuggestionProjector
             ->groupBy('customer_id')
             ->flatMap(fn (Collection $activitiesOfCustomer) => $this->chainIntoSuggestions($activitiesOfCustomer, $date));
 
-        return $this->mergeSuggestionsSharingAnEvent($customerlessSuggestions->concat($customerSuggestions));
+        return $this->mergeSuggestionsSharingAnEvent($customerlessSuggestions)->concat($customerSuggestions);
     }
 
     /**

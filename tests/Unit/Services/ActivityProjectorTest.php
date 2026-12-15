@@ -244,6 +244,76 @@ test('adjacent events of one customer on different budgets stay separate activit
     'without a ticket' => null,
 ]);
 
+test('work without a budget does not connect work on two different budgets', function () {
+    $budgetless = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => null,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 10:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:30'),
+    ]);
+    $budgetless->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $onBudget7 = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 7,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 10:30'),
+        'ended_at' => Carbon::parse('2026-07-16 11:00'),
+    ]);
+    $onBudget7->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
+    $onBudget8 = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 8,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $onBudget8->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 3]));
+
+    $activities = (new ActivityProjector)->project(collect([$budgetless, $onBudget7, $onBudget8]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->budget_id)->toBe(7)
+        ->and($activities[0]->events->all())->toBe([$budgetless, $onBudget7])
+        ->and($activities[1]->budget_id)->toBe(8)
+        ->and($activities[1]->events->all())->toBe([$onBudget8]);
+});
+
+test('a ticket does not take the budget of a ticketless event that joins it', function () {
+    $ticketed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => null,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $ticketed->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $ticketless = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 7,
+        'ticket_number' => null,
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 09:40'),
+    ]);
+    $ticketless->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
+
+    $activities = (new ActivityProjector)->project(collect([$ticketed, $ticketless]), collect());
+
+    expect($activities)->toHaveCount(1)
+        ->and($activities[0]->events->all())->toBe([$ticketed, $ticketless])
+        ->and($activities[0]->budget_id)->toBeNull();
+});
+
 test('a null-ticket event without preceding group is claimed by a following group of the same customer', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $ticketless = new Event([
