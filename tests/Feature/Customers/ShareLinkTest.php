@@ -14,6 +14,10 @@ uses(LoginUser::class);
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    config(['timatic.feature.budget_portal' => true]);
+});
+
 it('creates a share link and stores only the hash of its token', function () {
     config(['app.frontend_url' => 'https://app.timatic.test/']);
     $this->loginUser(permissions: ['customers.update', 'customers.read']);
@@ -54,6 +58,20 @@ it('revokes a share link', function () {
     $this->getJson("customers/{$customer->id}")->assertJsonPath('data.attributes.isShared', false);
     Auth::forgetGuards();
     $this->getJson('budgets', ['Authorization' => 'ShareToken '.$token])->assertUnauthorized();
+});
+
+it('refuses existing and new share links while the budget portal is disabled, but still revokes them', function () {
+    config(['timatic.feature.budget_portal' => false]);
+    $customer = Customer::factory()->create(['share_token_hash' => hash('sha256', 'secret-token')]);
+    $this->getJson('budgets', ['Authorization' => 'ShareToken secret-token'])->assertUnauthorized();
+    Auth::forgetGuards();
+    $this->loginUser(permissions: ['customers.update']);
+
+    $this->postJson("customers/{$customer->id}/share-link")->assertNotFound();
+    expect($customer->refresh()->share_token_hash)->toBe(hash('sha256', 'secret-token'));
+
+    $this->deleteJson("customers/{$customer->id}/share-link")->assertNoContent();
+    expect($customer->refresh()->share_token_hash)->toBeNull();
 });
 
 it('does not let a user who cannot update the customer create or revoke a share link', function () {

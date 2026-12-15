@@ -153,7 +153,7 @@ class AppServiceProvider extends ServiceProvider
         Auth::viaRequest('share_token', function (Request $request) {
             $authorization = (string) $request->header('Authorization');
 
-            if (! str_starts_with($authorization, 'ShareToken ')) {
+            if (! config()->boolean('timatic.feature.budget_portal') || ! str_starts_with($authorization, 'ShareToken ')) {
                 return null;
             }
 

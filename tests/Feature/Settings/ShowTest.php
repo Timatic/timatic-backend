@@ -29,6 +29,15 @@ it('returns whether the description is optional on an entry with a ticket', func
         ->assertJsonPath('data.attributes.descriptionIsOptionalWithTicket', true);
 });
 
+it('returns whether the budget portal is enabled', function () {
+    $this->loginUser();
+    config(['timatic.feature.budget_portal' => true]);
+
+    $this->getJson('settings')
+        ->assertSuccessful()
+        ->assertJsonPath('data.attributes.budgetPortalIsEnabled', true);
+});
+
 it('includes the attributes that packages registered', function () {
     $this->loginUser();
     app(SettingsRegistry::class)->register('subscription', fn (): array => ['plan' => 'team']);

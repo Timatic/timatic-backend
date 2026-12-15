@@ -13,6 +13,7 @@ return [
     'extended_closing_day_of_month' => 15,
     'feature' => [
         'align_periods_to_month_start' => env('ALIGN_PERIODS_TO_MONTH_START', true),
+        'budget_portal' => (bool) env('BUDGET_PORTAL_ENABLED', false),
     ],
     'account_management_mail_address' => env('ACCOUNT_MANAGEMENT_MAIL_ADDRESS'),
     'preferred_timezone' => 'Europe/Amsterdam',

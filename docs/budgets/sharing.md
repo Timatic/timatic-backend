@@ -8,6 +8,7 @@ A customer wants to see how its hours are spent without a customer portal or an 
 
 ## Rules
 
+- **Off until an installation enables it.** `BUDGET_PORTAL_ENABLED=true` turns on the share links and the budget portal, the page they open. While it is off, no link can be created and existing links are refused, but they can still be revoked. Links that were not revoked work again once it is turned back on. The frontend reads the switch as `budgetPortalIsEnabled` from `GET settings`. Tests: `refuses existing and new share links while the budget portal is disabled, but still revokes them`, `returns whether the budget portal is enabled`.
 - **The share link only reads.** It sees the customer's active budgets that are shown to the customer, with their periods and time spent totals, never entries, prices, contract or change ids, or the customer's hourly rate. Tests: `lists only the active budgets shown to the customer, whatever the share token filters on`, `reads a budget of its customer with a share token, without prices`, `hides period prices from a share token while users keep seeing them`.
 - **Hiding a budget hides it from the link without revoking the link.** Showing it again brings it back on the same link. Test: `hides a budget from the share link while it is hidden from the customer, without revoking the link`.
 - **An archived budget drops off the link.** Test: `denies a share token everything but reading the visible budgets of its customer`.

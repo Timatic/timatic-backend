@@ -22,6 +22,8 @@ class CustomerShareLinkController extends Controller
      */
     public function store(Customer $customer): JsonResponse
     {
+        abort_unless(config()->boolean('timatic.feature.budget_portal'), 404);
+
         $token = Str::random(48);
 
         $customer->share_token_hash = hash('sha256', $token);
