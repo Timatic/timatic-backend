@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Auth\SharedCustomerViewer;
 use Illuminate\Http\Request;
 
 /**
@@ -14,12 +15,15 @@ class Customer extends JsonApiResource
      */
     public function toAttributes(Request $request): array
     {
+        $isSharedWithCustomer = $request->user() instanceof SharedCustomerViewer;
+
         return [
-            'externalId' => $this->external_id,
+            'externalId' => $this->unless($isSharedWithCustomer, $this->external_id),
             'name' => $this->name,
             'color' => $this->color,
-            'hourlyRate' => $this->hourly_rate,
+            'hourlyRate' => $this->unless($isSharedWithCustomer, $this->hourly_rate),
             'isOwnOrganization' => $this->is_own_organization,
+            'isShared' => $this->share_token_hash !== null,
             'createdAt' => $this->created_at,
             'updatedAt' => $this->updated_at,
         ];

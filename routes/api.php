@@ -18,6 +18,7 @@ use App\Http\Controllers\Budgets\BudgetTypeController;
 use App\Http\Controllers\Budgets\GetBudgetPeriodsController;
 use App\Http\Controllers\Budgets\GetBudgetTimeSpentTotalsController;
 use App\Http\Controllers\Customers\CustomerController;
+use App\Http\Controllers\Customers\CustomerShareLinkController;
 use App\Http\Controllers\Customers\TrackedDomainController;
 use App\Http\Controllers\Entries\CorrectionController;
 use App\Http\Controllers\Entries\EntryController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\Users\TeamController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Middleware\EncapsulateRequestBodyWithData;
 use App\Http\Middleware\ImpersonateUsers;
+use App\Http\Middleware\RestrictShareTokenToSharedCustomer;
 use Illuminate\Support\Facades\Route;
 
 Route::post('oauth/token', IssueTokenController::class)
@@ -56,7 +58,9 @@ Route::delete('oauth/token', RevokeTokenController::class)
     ->name('oauth.token.destroy');
 
 Route::middleware([
-    'auth:api',
+    'auth:api,share_token',
+    'throttle:share-token',
+    RestrictShareTokenToSharedCustomer::class,
     EncapsulateRequestBodyWithData::class,
     ImpersonateUsers::class,
 ])->group(function () {
@@ -97,6 +101,12 @@ Route::middleware([
     Route::apiResource('budget-types', BudgetTypeController::class)->only('index');
 
     Route::apiResource('customers', CustomerController::class);
+    Route::post('customers/{customer}/share-link', [CustomerShareLinkController::class, 'store'])
+        ->middleware('can:update,customer')
+        ->name('customer.share-link.store');
+    Route::delete('customers/{customer}/share-link', [CustomerShareLinkController::class, 'destroy'])
+        ->middleware('can:update,customer')
+        ->name('customer.share-link.destroy');
 
     Route::apiResource('users', UserController::class);
 
