@@ -450,6 +450,36 @@ test('an activity with an unknown internal flag chains onto a known one, and the
         ->and($suggestions[0]->is_internal)->toBeFalse();
 });
 
+test('a dismissed suggestion comes back when later work makes its internal flag known', function () {
+    $commit = new Activity;
+    $commit->user_id = 1;
+    $commit->customer_id = 'customerX';
+    $commit->ticket_number = 'TIC-1';
+    $commit->is_internal = null;
+    $commit->started_at = Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam');
+    $commit->ended_at = Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam');
+    $browserTab = new Activity;
+    $browserTab->user_id = 1;
+    $browserTab->customer_id = 'customerX';
+    $browserTab->ticket_number = 'TIC-1';
+    $browserTab->is_internal = false;
+    $browserTab->started_at = Carbon::parse('2026-07-16 14:00', 'Europe/Amsterdam');
+    $browserTab->ended_at = Carbon::parse('2026-07-16 14:10', 'Europe/Amsterdam');
+    $dismissed = new EntrySuggestion;
+    $dismissed->customer_id = 'customerX';
+    $dismissed->ticket_number = 'TIC-1';
+    $dismissed->is_internal = null;
+
+    $suggestions = (new SuggestionProjector)->project(
+        collect([$commit, $browserTab]),
+        collect([$dismissed]),
+        Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
+    );
+
+    expect($suggestions)->toHaveCount(1)
+        ->and($suggestions[0]->activities->all())->toBe([$commit, $browserTab]);
+});
+
 test('a dismissed suggestion with a different ticket does not suppress the group', function () {
     $activity = new Activity;
     $activity->user_id = 1;

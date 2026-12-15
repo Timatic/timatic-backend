@@ -4,7 +4,7 @@ Read this when you change how activities become suggestions, how a suggestion fi
 
 ## Goal
 
-A suggestion is a proposed entry for one user on one day: one customer, and a ticket, budget and internal flag that are either known or still unknown. Activities of the same customer chain into one suggestion when nothing contradicts, so a user sees "2h on TIC-1 for X" instead of five fragments. What must stay true: **a suggestion never combines contradicting facts**, and **the user's decision on a suggestion survives every rebuild**: an accepted suggestion is frozen with its entry, a dismissed one stays dismissed.
+A suggestion is a proposed entry for one user on one day: one customer, and a ticket, budget and internal flag that are either known or still unknown. Activities of the same customer and ticket chain into one suggestion when nothing contradicts, and what has no ticket becomes a suggestion of its own, so a user sees "2h on TIC-1 for X" instead of five fragments. What must stay true: **a suggestion never combines contradicting facts**, and **the user's decision on a suggestion survives every rebuild**: an accepted suggestion is frozen with its entry, a dismissed one stays dismissed until new work changes what it is about.
 
 ## Rules
 
@@ -27,7 +27,7 @@ A suggestion is a proposed entry for one user on one day: one customer, and a ti
 
 ### Dismissing and accepting
 
-- **Dismissing suppresses the key, not the time.** The dismissed suggestion's customer, budget, ticket and internal flag form a key; every later rebuild of that user-day projects no suggestion with that key, while the activities are still built and saved, so the time stays visible. A suggestion with a different ticket is a different key. Tests: `no suggestion is projected when a dismissed suggestion matches the group key`, `a dismissed suggestion with a different ticket does not suppress the group`, `a dismissed suggestion suppresses its group but the activity is still saved`.
+- **Dismissing suppresses the key, not the time.** The dismissed suggestion's customer, budget, ticket and internal flag form a key; every later rebuild of that user-day projects no suggestion with that key, while the activities are still built and saved, so the time stays visible. A suggestion with a different ticket is a different key. So is one whose unknown internal flag became known through later work: it comes back with the dismissed work in it, because missing new work is worse than dismissing twice. Tests: `no suggestion is projected when a dismissed suggestion matches the group key`, `a dismissed suggestion with a different ticket does not suppress the group`, `a dismissed suggestion comes back when later work makes its internal flag known`, `a dismissed suggestion suppresses its group but the activity is still saved`.
 - **Accepting keeps the suggestion; its entry hides it.** Only dismissing soft-deletes. The list leaves out a suggestion that has an entry, so deleting that entry brings the suggestion back at once, and the rebuild that follows refreshes it. Test: `leaves out a suggestion that has an entry until that entry is deleted`.
 - **A suggestion proposes a settlement only when it knows one.** With no budget and no internal flag it proposes neither; the user picks budget, internal or paid per hour when accepting. See [entries](../entries/overview.md).
 
