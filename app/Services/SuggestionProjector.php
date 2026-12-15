@@ -71,9 +71,6 @@ class SuggestionProjector
     }
 
     /**
-     * Walks the customer's activities in chronological order, adding each one to the
-     * day's first suggestion it chains onto.
-     *
      * @param  Collection<int, Activity>  $activities
      * @return Collection<int, EntrySuggestion>
      */
