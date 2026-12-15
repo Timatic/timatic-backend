@@ -95,7 +95,7 @@ test('internal and external activities on the same ticket get separate suggestio
     expect($suggestions)->toHaveCount(2);
 });
 
-test('a null-ticket activity chains onto a ticketed one of the same customer on the same day', function () {
+test('ticketless work stays out of the suggestion of a ticket', function () {
     $ticketless = new Activity;
     $ticketless->user_id = 1;
     $ticketless->customer_id = 'customerX';
@@ -119,9 +119,11 @@ test('a null-ticket activity chains onto a ticketed one of the same customer on 
         Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
     );
 
-    expect($suggestions)->toHaveCount(1)
-        ->and($suggestions[0]->activities)->toHaveCount(2)
-        ->and($suggestions[0]->ticket_number)->toBe('TIC-1');
+    expect($suggestions)->toHaveCount(2)
+        ->and($suggestions[0]->activities->all())->toBe([$ticketless])
+        ->and($suggestions[0]->ticket_number)->toBeNull()
+        ->and($suggestions[1]->activities->all())->toBe([$ticketed])
+        ->and($suggestions[1]->ticket_number)->toBe('TIC-1');
 });
 
 test('no suggestion is projected when a dismissed suggestion matches the group key', function () {
@@ -177,7 +179,7 @@ test('a budgetless activity chains onto a budgeted activity of the same ticket, 
         ->and($suggestions[0]->budget_id)->toBe(7);
 });
 
-test('a ticketed activity and a budgeted activity chain into a suggestion with both ticket and budget', function () {
+test('a ticket does not take the budget of ticketless work', function () {
     $ticketed = new Activity;
     $ticketed->user_id = 1;
     $ticketed->customer_id = 'customerX';
@@ -201,9 +203,11 @@ test('a ticketed activity and a budgeted activity chain into a suggestion with b
         Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
     );
 
-    expect($suggestions)->toHaveCount(1)
+    expect($suggestions)->toHaveCount(2)
         ->and($suggestions[0]->ticket_number)->toBe('TIC-1')
-        ->and($suggestions[0]->budget_id)->toBe(7);
+        ->and($suggestions[0]->budget_id)->toBeNull()
+        ->and($suggestions[1]->ticket_number)->toBeNull()
+        ->and($suggestions[1]->budget_id)->toBe(7);
 });
 
 test('a suggestion takes the ticket id and type from a later activity on the same ticket', function () {
@@ -262,7 +266,7 @@ test('activities with conflicting budgets do not chain even without ticket numbe
     expect($suggestions)->toHaveCount(2);
 });
 
-test('a ticketless activity does not bridge two differently-ticketed activities', function () {
+test('a ticketless activity between two tickets joins neither', function () {
     $first = new Activity;
     $first->user_id = 1;
     $first->customer_id = 'customerX';
@@ -294,11 +298,10 @@ test('a ticketless activity does not bridge two differently-ticketed activities'
         Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
     );
 
-    expect($suggestions)->toHaveCount(2)
-        ->and($suggestions[0]->activities)->toHaveCount(2)
+    expect($suggestions)->toHaveCount(3)
         ->and($suggestions[0]->ticket_number)->toBe('TIC-1')
-        ->and($suggestions[1]->activities)->toHaveCount(1)
-        ->and($suggestions[1]->ticket_number)->toBe('TIC-2');
+        ->and($suggestions[1]->ticket_number)->toBeNull()
+        ->and($suggestions[2]->ticket_number)->toBe('TIC-2');
 });
 
 test('work on another ticket in between does not split a ticket into two suggestions', function () {
@@ -391,41 +394,60 @@ test('customerless parts of one split event bundle into one suggestion', functio
         ->and($suggestions[0]->activities)->toHaveCount(2);
 });
 
-test('a ticketless activity bundles with the nearest activity of the same customer', function () {
-    $jira = new Activity;
-    $jira->user_id = 1;
-    $jira->customer_id = 'customerX';
-    $jira->budget_id = 7;
-    $jira->ticket_number = 'TIC-1';
-    $jira->is_internal = false;
-    $jira->started_at = Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam');
-    $jira->ended_at = Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam');
-    $bitbucketNoTicket = new Activity;
-    $bitbucketNoTicket->user_id = 1;
-    $bitbucketNoTicket->customer_id = 'customerX';
-    $bitbucketNoTicket->budget_id = 7;
-    $bitbucketNoTicket->ticket_number = null;
-    $bitbucketNoTicket->is_internal = false;
-    $bitbucketNoTicket->started_at = Carbon::parse('2026-07-16 09:35', 'Europe/Amsterdam');
-    $bitbucketNoTicket->ended_at = Carbon::parse('2026-07-16 09:45', 'Europe/Amsterdam');
-    $bitbucketTicketed = new Activity;
-    $bitbucketTicketed->user_id = 1;
-    $bitbucketTicketed->customer_id = 'customerX';
-    $bitbucketTicketed->budget_id = 7;
-    $bitbucketTicketed->ticket_number = 'TIC-1';
-    $bitbucketTicketed->is_internal = false;
-    $bitbucketTicketed->started_at = Carbon::parse('2026-07-16 09:50', 'Europe/Amsterdam');
-    $bitbucketTicketed->ended_at = Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam');
+test('ticketless work of a customer is one suggestion, even with work on a ticket in between', function () {
+    $morning = new Activity;
+    $morning->user_id = 1;
+    $morning->customer_id = 'customerX';
+    $morning->started_at = Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam');
+    $morning->ended_at = Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam');
+    $ticketed = new Activity;
+    $ticketed->user_id = 1;
+    $ticketed->customer_id = 'customerX';
+    $ticketed->ticket_number = 'TIC-1';
+    $ticketed->started_at = Carbon::parse('2026-07-16 09:35', 'Europe/Amsterdam');
+    $ticketed->ended_at = Carbon::parse('2026-07-16 12:00', 'Europe/Amsterdam');
+    $afternoon = new Activity;
+    $afternoon->user_id = 1;
+    $afternoon->customer_id = 'customerX';
+    $afternoon->started_at = Carbon::parse('2026-07-16 15:00', 'Europe/Amsterdam');
+    $afternoon->ended_at = Carbon::parse('2026-07-16 16:00', 'Europe/Amsterdam');
 
     $suggestions = (new SuggestionProjector)->project(
-        collect([$jira, $bitbucketNoTicket, $bitbucketTicketed]),
+        collect([$morning, $ticketed, $afternoon]),
+        collect(),
+        Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
+    );
+
+    expect($suggestions)->toHaveCount(2)
+        ->and($suggestions[0]->activities->all())->toBe([$morning, $afternoon])
+        ->and($suggestions[1]->activities->all())->toBe([$ticketed]);
+});
+
+test('an activity with an unknown internal flag chains onto a known one, and the suggestion keeps the flag', function () {
+    $unknown = new Activity;
+    $unknown->user_id = 1;
+    $unknown->customer_id = 'customerX';
+    $unknown->ticket_number = 'TIC-1';
+    $unknown->is_internal = null;
+    $unknown->started_at = Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam');
+    $unknown->ended_at = Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam');
+    $external = new Activity;
+    $external->user_id = 1;
+    $external->customer_id = 'customerX';
+    $external->ticket_number = 'TIC-1';
+    $external->is_internal = false;
+    $external->started_at = Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam');
+    $external->ended_at = Carbon::parse('2026-07-16 11:00', 'Europe/Amsterdam');
+
+    $suggestions = (new SuggestionProjector)->project(
+        collect([$unknown, $external]),
         collect(),
         Carbon::parse('2026-07-16', 'Europe/Amsterdam'),
     );
 
     expect($suggestions)->toHaveCount(1)
-        ->and($suggestions[0]->activities)->toHaveCount(3)
-        ->and($suggestions[0]->ticket_number)->toBe('TIC-1');
+        ->and($suggestions[0]->activities->all())->toBe([$unknown, $external])
+        ->and($suggestions[0]->is_internal)->toBeFalse();
 });
 
 test('a dismissed suggestion with a different ticket does not suppress the group', function () {

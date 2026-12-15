@@ -210,6 +210,40 @@ test('a null-ticket event glues onto the preceding group of the same customer ev
         ->and($activities[0]->events)->toHaveCount(2);
 });
 
+test('adjacent events of one customer on different budgets stay separate activities', function (?string $ticketNumber) {
+    $first = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 7,
+        'ticket_number' => $ticketNumber,
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $first->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $second = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 8,
+        'ticket_number' => $ticketNumber,
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $second->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+
+    $activities = (new ActivityProjector)->project(collect([$first, $second]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->budget_id)->toBe(7)
+        ->and($activities[0]->events->all())->toBe([$first])
+        ->and($activities[1]->budget_id)->toBe(8)
+        ->and($activities[1]->events->all())->toBe([$second]);
+})->with([
+    'on the same ticket' => 'TIC-1',
+    'without a ticket' => null,
+]);
+
 test('a null-ticket event without preceding group is claimed by a following group of the same customer', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $ticketless = new Event([

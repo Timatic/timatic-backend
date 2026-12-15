@@ -67,6 +67,7 @@ class ActivityProjector
             if ($event->ticket_number === null) {
                 $match = $this->findChainableActivity($event,
                     fn (Activity $a) => $a->customer_id === $customerId
+                        && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
                 );
 
                 if ($match) {
@@ -81,6 +82,7 @@ class ActivityProjector
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
                     && $a->ticket_number === $event->ticket_number
+                    && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
             );
 
             if ($match) {
@@ -94,6 +96,7 @@ class ActivityProjector
             $customerId = $this->customerId($event);
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
+                    && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
             );
 
             if ($match) {
@@ -291,7 +294,8 @@ class ActivityProjector
         if ($other === $activity
             || $activity->customer_id === null
             || $other->customer_id !== $activity->customer_id
-            || $other->ticket_number !== $activity->ticket_number) {
+            || $other->ticket_number !== $activity->ticket_number
+            || ! $this->budgetsAreCompatible($other->budget_id, $activity->budget_id)) {
             return false;
         }
 
@@ -310,6 +314,11 @@ class ActivityProjector
             && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
                 && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
                 && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
+    }
+
+    private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
+    {
+        return $budgetId === null || $otherBudgetId === null || $budgetId === $otherBudgetId;
     }
 
     private function isOtherCustomer(int|string|null $customerId, int|string|null $otherCustomerId): bool
