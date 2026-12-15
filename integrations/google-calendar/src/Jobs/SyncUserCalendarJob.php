@@ -54,10 +54,24 @@ class SyncUserCalendarJob implements ShouldQueue
             return;
         }
 
-        foreach ($response->dto() as $calendarEvent) {
+        $calendarEvents = $response->dto();
+
+        $unbookedStoredEvents = Event::query()
+            ->where('source_id', ServiceProvider::SOURCE_ID)
+            ->where('user_id', $connection->user_id)
+            ->whereIn('meta_data->googleEventId', $calendarEvents->pluck('googleEventId'))
+            ->whereDoesntHave('activities.entrySuggestion.entry')
+            ->get();
+
+        foreach ($calendarEvents as $calendarEvent) {
             if ($calendarEvent->isPrivate()) {
                 continue;
             }
+
+            $unbookedStoredEvents
+                ->whereStrict('meta_data.googleEventId', $calendarEvent->googleEventId)
+                ->reject(fn (Event $event): bool => $event->started_at?->eq($calendarEvent->startedAt) && $event->ended_at->eq($calendarEvent->endedAt))
+                ->each->delete();
 
             if (! $calendarEvent->startedAt->between($startedAfter, now())) {
                 continue;
@@ -80,6 +94,7 @@ class SyncUserCalendarJob implements ShouldQueue
                     ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
+                'meta_data' => ['googleEventId' => $calendarEvent->googleEventId],
             ]);
         }
     }

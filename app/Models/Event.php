@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Events\EventCreated;
+use App\Events\EventDeleted;
 use Carbon\CarbonInterface;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -77,6 +78,7 @@ class Event extends Model
      */
     protected $dispatchesEvents = [
         'created' => EventCreated::class,
+        'deleted' => EventDeleted::class,
     ];
 
     protected function casts(): array
