@@ -163,3 +163,14 @@ it('keeps the connection when the meet api is not enabled', function () {
     expect(fn () => SyncUserMeetCallsJob::dispatchSync($connection))->toThrow(RequestException::class)
         ->and(GoogleMeetConnection::count())->toBe(1);
 });
+
+it('fails, so it runs again, when google limits the requests halfway', function () {
+    $connection = GoogleMeetConnection::factory()->create();
+
+    MockClient::global([
+        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
+        ListParticipantsRequest::class => MockResponse::make(['error' => ['status' => 'RESOURCE_EXHAUSTED']], 429),
+    ]);
+
+    expect(fn () => SyncUserMeetCallsJob::dispatchSync($connection))->toThrow(RequestException::class);
+});

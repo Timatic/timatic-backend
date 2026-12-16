@@ -12,6 +12,8 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Saloon\Exceptions\Request\RequestException;
+use Saloon\Exceptions\Request\Statuses\ForbiddenException;
+use Saloon\Exceptions\Request\Statuses\NotFoundException;
 use Timatic\GoogleCalendar\DataTransferObjects\ConferenceRecord;
 use Timatic\GoogleCalendar\DataTransferObjects\Participant;
 use Timatic\GoogleCalendar\MeetConnector;
@@ -28,6 +30,10 @@ class SyncUserMeetCallsJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     private const LOOKBACK_HOURS = 24;
+
+    public int $tries = 3;
+
+    public int $backoff = 60;
 
     public bool $deleteWhenMissingModels = true;
 
@@ -69,7 +75,7 @@ class SyncUserMeetCallsJob implements ShouldQueue
         foreach ($conferenceRecords->whereNotIn('name', $storedConferenceRecords) as $conferenceRecord) {
             try {
                 $this->storeAttendance($conferenceRecord, $connection, $connector, $meetCallService);
-            } catch (RequestException $exception) {
+            } catch (ForbiddenException|NotFoundException $exception) {
                 report($exception);
             }
         }
