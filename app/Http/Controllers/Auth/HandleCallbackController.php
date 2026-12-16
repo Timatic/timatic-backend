@@ -29,7 +29,7 @@ class HandleCallbackController
 
         // Users added by hand (e.g. for a Tempo sync) have no role until their first login
         if ($user->roles()->doesntExist()) {
-            $role = User::count() === 1 ? 'super_admin' : 'employee';
+            $role = User::count() === 1 ? 'admin' : 'employee';
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
             $user->assignRole($role);
         }

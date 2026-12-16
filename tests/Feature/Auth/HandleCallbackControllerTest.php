@@ -36,3 +36,19 @@ it('links a google login to a user that was added with only an email address', f
         ->family_name->toBe('van der Berg')
         ->and($user->hasRole('employee'))->toBeTrue();
 });
+
+it('makes the first user of an installation an admin', function () {
+    // Given
+    $socialiteUser = (new SocialiteUser)->setRaw([])->map([
+        'id' => 'google-123',
+        'email' => 'jan@example.com',
+        'name' => 'Jan van der Berg',
+    ]);
+    Socialite::shouldReceive('driver->stateless->user')->andReturn($socialiteUser);
+
+    // When
+    $this->get(route('auth.callback'));
+
+    // Then
+    expect(User::sole()->getRoleNames()->all())->toBe(['admin']);
+});

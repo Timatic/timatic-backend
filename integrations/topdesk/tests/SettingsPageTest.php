@@ -12,7 +12,7 @@ uses(RefreshDatabase::class);
 
 it('saves the integration title', function () {
     $user = User::factory()->create();
-    $user->assignRole(Role::findOrCreate('super_admin'));
+    $user->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($user);
     Filament::setCurrentPanel('admin');
     $integration = Integration::factory()->create(['type' => 'topdesk', 'config' => []]);
