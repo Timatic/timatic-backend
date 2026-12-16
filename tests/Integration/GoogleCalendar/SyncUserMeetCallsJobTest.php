@@ -1,0 +1,165 @@
+<?php
+
+use App\Models\Event;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Saloon\Exceptions\Request\RequestException;
+use Saloon\Http\Faking\MockClient;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
+use Saloon\Http\Request;
+use Saloon\Http\Response;
+use Timatic\GoogleCalendar\Jobs\SyncUserMeetCallsJob;
+use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
+use Timatic\GoogleCalendar\Requests\GetSpaceRequest;
+use Timatic\GoogleCalendar\Requests\ListConferenceRecordsRequest;
+use Timatic\GoogleCalendar\Requests\ListEventsRequest;
+use Timatic\GoogleCalendar\Requests\ListParticipantSessionsRequest;
+use Timatic\GoogleCalendar\Requests\ListParticipantsRequest;
+use Timatic\GoogleCalendar\Services\MeetCallService;
+
+uses(RefreshDatabase::class);
+
+afterEach(function () {
+    MockClient::destroyGlobal();
+});
+
+it('stores every session of the user in a call, named after its calendar item', function () {
+    $this->travelTo('2026-12-14 12:00:00');
+    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+    GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
+
+    $mockClient = MockClient::global([
+        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [
+            ['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync', 'startTime' => '2026-12-14T09:00:00Z', 'endTime' => '2026-12-14T10:00:00Z'],
+        ]]),
+        ListParticipantsRequest::class => MockResponse::make(['participants' => [
+            ['name' => 'conferenceRecords/sync/participants/phone', 'phoneUser' => ['displayName' => 'Phone']],
+            ['name' => 'conferenceRecords/sync/participants/colleague', 'signedinUser' => ['user' => 'users/111', 'displayName' => 'Colleague']],
+            ['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222', 'displayName' => 'Me']],
+        ]]),
+        ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [
+            ['name' => 'second', 'startTime' => '2026-12-14T09:40:00.654321Z', 'endTime' => '2026-12-14T09:58:00.123456Z'],
+            ['name' => 'first', 'startTime' => '2026-12-14T09:02:00.123456Z', 'endTime' => '2026-12-14T09:20:00.654321Z'],
+        ]]),
+        GetSpaceRequest::class => MockResponse::make(['name' => 'spaces/sync', 'meetingCode' => 'abc-defg-hij']),
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            'id' => 'weekly-sync_20261214T090000Z',
+            'summary' => 'Weekly sync',
+            'start' => ['dateTime' => '2026-12-14T09:00:00Z'],
+            'end' => ['dateTime' => '2026-12-14T10:00:00Z'],
+            'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
+        ]]]),
+    ]);
+
+    SyncUserMeetCallsJob::dispatch($connection);
+
+    $events = Event::orderBy('started_at')->get();
+
+    expect($events)->toHaveCount(2)
+        ->and($events->pluck('user_id')->unique()->all())->toEqual([$connection->user_id])
+        ->and($events->pluck('source_id')->unique()->all())->toBe([MeetCallService::SOURCE_ID])
+        ->and($events->pluck('event_type_id')->unique()->all())->toBe([MeetCallService::EVENT_TYPE_MEETING_ATTENDED])
+        ->and($events->pluck('external_id')->unique()->all())->toBe(['abc-defg-hij'])
+        ->and($events->pluck('title')->unique()->all())->toBe(['Weekly sync'])
+        ->and($events->map(fn (Event $event): string => $event->started_at->toIso8601ZuluString())->all())->toBe(['2026-12-14T09:02:00Z', '2026-12-14T09:40:00Z'])
+        ->and($events->map(fn (Event $event): string => $event->ended_at->toIso8601ZuluString())->all())->toBe(['2026-12-14T09:20:00Z', '2026-12-14T09:58:00Z']);
+
+    $mockClient->assertSent(fn (Request $request, Response $response): bool => $request instanceof ListConferenceRecordsRequest
+        && $response->getPendingRequest()->query()->get('filter') === 'end_time>="2026-12-13T12:00:00Z"');
+    $mockClient->assertSent(fn (Request $request): bool => $request instanceof ListParticipantSessionsRequest
+        && $request->resolveEndpoint() === '/conferenceRecords/sync/participants/me/participantSessions');
+});
+
+it('stores a call without a title when the user did not connect their calendar', function () {
+    $this->travelTo('2026-12-14 12:00:00');
+    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+
+    MockClient::global([
+        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
+        ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222']]]]),
+        ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [['startTime' => '2026-12-14T09:02:00Z', 'endTime' => '2026-12-14T09:20:00Z']]]),
+        GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
+    ]);
+
+    SyncUserMeetCallsJob::dispatch($connection);
+
+    expect(Event::sole()->title)->toBeNull()
+        ->and(Event::sole()->external_id)->toBe('abc-defg-hij');
+});
+
+it('does not ask google again about a call it already stored', function () {
+    $this->travelTo('2026-12-14 12:00:00');
+    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+
+    $mockClient = MockClient::global([
+        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
+        ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222']]]]),
+        ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [['startTime' => '2026-12-14T09:02:00Z', 'endTime' => '2026-12-14T09:20:00Z']]]),
+        GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
+    ]);
+
+    SyncUserMeetCallsJob::dispatch($connection);
+    SyncUserMeetCallsJob::dispatch($connection);
+
+    expect(Event::count())->toBe(1);
+    $mockClient->assertSentCount(2, ListConferenceRecordsRequest::class);
+    $mockClient->assertSentCount(1, ListParticipantsRequest::class);
+});
+
+it('skips a call the user organised but never joined', function () {
+    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+
+    MockClient::global([
+        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
+        ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/colleague', 'signedinUser' => ['user' => 'users/111']]]]),
+    ]);
+
+    SyncUserMeetCallsJob::dispatch($connection);
+
+    expect(Event::count())->toBe(0);
+});
+
+it('stores the calls on every page, also when google refuses one of them', function () {
+    $this->travelTo('2026-12-14 12:00:00');
+    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+
+    MockClient::global([
+        ListConferenceRecordsRequest::class => fn (PendingRequest $pendingRequest): MockResponse => $pendingRequest->query()->get('pageToken') === 'page-2'
+            ? MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]])
+            : MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/refused', 'space' => 'spaces/refused']], 'nextPageToken' => 'page-2']),
+        ListParticipantsRequest::class => fn (PendingRequest $pendingRequest): MockResponse => str_contains($pendingRequest->getUrl(), 'refused')
+            ? MockResponse::make(['error' => ['status' => 'PERMISSION_DENIED']], 403)
+            : MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222']]]]),
+        ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [['startTime' => '2026-12-14T09:02:00Z', 'endTime' => '2026-12-14T09:20:00Z']]]),
+        GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
+    ]);
+
+    SyncUserMeetCallsJob::dispatch($connection);
+
+    expect(Event::sole()->meta_data)->toBe(['conferenceRecord' => 'conferenceRecords/sync']);
+});
+
+it('drops the connection when google no longer gives access to the calls', function (int $status, array $error) {
+    $connection = GoogleMeetConnection::factory()->create();
+
+    MockClient::global([ListConferenceRecordsRequest::class => MockResponse::make(['error' => $error], $status)]);
+
+    SyncUserMeetCallsJob::dispatch($connection);
+
+    expect(GoogleMeetConnection::count())->toBe(0);
+})->with([
+    'refused token' => [401, ['status' => 'UNAUTHENTICATED']],
+    'scope not granted' => [403, ['status' => 'PERMISSION_DENIED', 'details' => [['reason' => 'ACCESS_TOKEN_SCOPE_INSUFFICIENT']]]],
+]);
+
+it('keeps the connection when the meet api is not enabled', function () {
+    $connection = GoogleMeetConnection::factory()->create();
+
+    MockClient::global([
+        ListConferenceRecordsRequest::class => MockResponse::make(['error' => ['status' => 'PERMISSION_DENIED', 'details' => [['reason' => 'SERVICE_DISABLED']]]], 403),
+    ]);
+
+    expect(fn () => SyncUserMeetCallsJob::dispatchSync($connection))->toThrow(RequestException::class)
+        ->and(GoogleMeetConnection::count())->toBe(1);
+});

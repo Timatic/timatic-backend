@@ -4,6 +4,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\RevokeTokenRequest;
 
@@ -39,4 +40,20 @@ it('forgets the tokens even when google refuses the revocation', function () {
     app(OAuthService::class)->disconnect($connection);
 
     expect(GoogleCalendarConnection::count())->toBe(0);
+});
+
+it('leaves the grant at google standing while the user still has another google connection', function () {
+    $connection = GoogleMeetConnection::factory()->create();
+    GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
+
+    $mock = MockClient::global([
+        RevokeTokenRequest::class => MockResponse::make([], 200),
+    ]);
+
+    app(OAuthService::class)->disconnect($connection);
+
+    $mock->assertNotSent(RevokeTokenRequest::class);
+
+    expect(GoogleMeetConnection::count())->toBe(0)
+        ->and(GoogleCalendarConnection::count())->toBe(1);
 });

@@ -26,10 +26,14 @@ class ExchangeCodeRequest extends Request implements HasBody
 
     public function createDtoFromResponse(Response $response): GoogleTokens
     {
+        $idTokenPayload = explode('.', (string) $response->json('id_token'))[1] ?? '';
+        $claims = json_decode(base64_decode(strtr($idTokenPayload, '-_', '+/')), true);
+
         return new GoogleTokens(
             accessToken: (string) $response->json('access_token'),
             refreshToken: $response->json('refresh_token'),
             expiresIn: (int) $response->json('expires_in'),
+            googleUserId: $claims['sub'] ?? null,
         );
     }
 

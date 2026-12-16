@@ -61,6 +61,7 @@ class MeetCallService
         CarbonImmutable $endedAt,
         ?CalendarEvent $calendarEvent,
         ?string $fallbackTitle = null,
+        ?string $conferenceRecord = null,
     ): void {
         $title = $calendarEvent->title ?? $fallbackTitle;
         $ticket = $calendarEvent === null
@@ -82,6 +83,7 @@ class MeetCallService
                 ?? $this->attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses ?? []),
             'budget_id' => $ticket?->budget_id,
             'ended_at' => $endedAt,
+            'meta_data' => $conferenceRecord === null ? null : ['conferenceRecord' => $conferenceRecord],
         ]);
     }
 }
