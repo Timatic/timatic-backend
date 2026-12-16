@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Console\Commands\SeedEntrySuggestionsCommand;
 use App\DataTransferObjects\BudgetMutation;
 use App\DataTransferObjects\EntryExportRow;
 use App\Http\Resources\JsonApiResource;
@@ -23,7 +22,6 @@ arch()->preset()->security()->ignoring([
     'md5',
     'sha1',
     'Database\Seeders',
-    SeedEntrySuggestionsCommand::class,
 ]);
 
 arch()->preset()->laravel()->ignoring([
