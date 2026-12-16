@@ -9,9 +9,9 @@ use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
 use Tests\Concerns\LoginUser;
-use Timatic\GoogleCalendar\Jobs\StoreMeetCallJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
+use Timatic\GoogleCalendar\Services\MeetCallService;
 
 uses(LoginUser::class);
 
@@ -61,8 +61,8 @@ it('stores an attended call with the title of its calendar item', function () {
 
     $event = Event::sole();
 
-    expect($event->source_id)->toBe(StoreMeetCallJob::SOURCE_ID)
-        ->and($event->event_type_id)->toBe(StoreMeetCallJob::EVENT_TYPE_MEETING_ATTENDED)
+    expect($event->source_id)->toBe(MeetCallService::SOURCE_ID)
+        ->and($event->event_type_id)->toBe(MeetCallService::EVENT_TYPE_MEETING_ATTENDED)
         ->and($event->external_id)->toBe('abc-defg-hij')
         ->and($event->user_id)->toEqual($user->id)
         ->and($event->title)->toBe('Weekly sync')
