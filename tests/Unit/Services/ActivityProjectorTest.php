@@ -210,6 +210,110 @@ test('a null-ticket event glues onto the preceding group of the same customer ev
         ->and($activities[0]->events)->toHaveCount(2);
 });
 
+test('adjacent events of one customer on different budgets stay separate activities', function (?string $ticketNumber) {
+    $first = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 7,
+        'ticket_number' => $ticketNumber,
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $first->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $second = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 8,
+        'ticket_number' => $ticketNumber,
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $second->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+
+    $activities = (new ActivityProjector)->project(collect([$first, $second]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->budget_id)->toBe(7)
+        ->and($activities[0]->events->all())->toBe([$first])
+        ->and($activities[1]->budget_id)->toBe(8)
+        ->and($activities[1]->events->all())->toBe([$second]);
+})->with([
+    'on the same ticket' => 'TIC-1',
+    'without a ticket' => null,
+]);
+
+test('work without a budget does not connect work on two different budgets', function () {
+    $budgetless = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => null,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 10:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:30'),
+    ]);
+    $budgetless->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $onBudget7 = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 7,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 10:30'),
+        'ended_at' => Carbon::parse('2026-07-16 11:00'),
+    ]);
+    $onBudget7->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
+    $onBudget8 = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 8,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $onBudget8->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 3]));
+
+    $activities = (new ActivityProjector)->project(collect([$budgetless, $onBudget7, $onBudget8]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->budget_id)->toBe(7)
+        ->and($activities[0]->events->all())->toBe([$budgetless, $onBudget7])
+        ->and($activities[1]->budget_id)->toBe(8)
+        ->and($activities[1]->events->all())->toBe([$onBudget8]);
+});
+
+test('a ticket does not take the budget of a ticketless event that joins it', function () {
+    $ticketed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => null,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $ticketed->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $ticketless = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 7,
+        'ticket_number' => null,
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 09:40'),
+    ]);
+    $ticketless->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
+
+    $activities = (new ActivityProjector)->project(collect([$ticketed, $ticketless]), collect());
+
+    expect($activities)->toHaveCount(1)
+        ->and($activities[0]->events->all())->toBe([$ticketed, $ticketless])
+        ->and($activities[0]->budget_id)->toBeNull();
+});
+
 test('a null-ticket event without preceding group is claimed by a following group of the same customer', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $ticketless = new Event([
@@ -718,6 +822,7 @@ test('a customerless event is booked like the previous entry of its event sequen
         externalId: 'weekly-sync',
         customerId: 'customerX',
         budgetId: 7,
+        ticketNumber: 'TIC-1',
         isInternal: true,
         startedAt: Carbon::parse('2026-07-09 10:00'),
     );
@@ -727,6 +832,7 @@ test('a customerless event is booked like the previous entry of its event sequen
     expect($activities)->toHaveCount(1)
         ->and($activities[0]->customer_id)->toBe('customerX')
         ->and($activities[0]->budget_id)->toBe(7)
+        ->and($activities[0]->ticket_number)->toBe('TIC-1')
         ->and($activities[0]->is_internal)->toBeTrue()
         ->and($meeting->customer_id)->toBeNull();
 });
@@ -747,6 +853,7 @@ test('an event with a customer of its own ignores a previous sequence entry of a
         externalId: 'weekly-sync',
         customerId: 'customerX',
         budgetId: 7,
+        ticketNumber: 'TIC-1',
         isInternal: false,
         startedAt: Carbon::parse('2026-07-09 10:00'),
     );
@@ -754,10 +861,11 @@ test('an event with a customer of its own ignores a previous sequence entry of a
     $activities = (new ActivityProjector)->project(collect([$meeting]), collect(), collect([$previousBooking]));
 
     expect($activities[0]->customer_id)->toBe('customerY')
-        ->and($activities[0]->budget_id)->toBeNull();
+        ->and($activities[0]->budget_id)->toBeNull()
+        ->and($activities[0]->ticket_number)->toBeNull();
 });
 
-test('a budgetless event takes the budget from the previous sequence entry of the same customer', function () {
+test('an event takes the budget and ticket it lacks from the previous sequence entry of the same customer', function () {
     $meeting = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -773,6 +881,7 @@ test('a budgetless event takes the budget from the previous sequence entry of th
         externalId: 'weekly-sync',
         customerId: 'customerX',
         budgetId: 7,
+        ticketNumber: 'TIC-1',
         isInternal: false,
         startedAt: Carbon::parse('2026-07-09 10:00'),
     );
@@ -780,7 +889,35 @@ test('a budgetless event takes the budget from the previous sequence entry of th
     $activities = (new ActivityProjector)->project(collect([$meeting]), collect(), collect([$previousBooking]));
 
     expect($activities[0]->customer_id)->toBe('customerX')
-        ->and($activities[0]->budget_id)->toBe(7);
+        ->and($activities[0]->budget_id)->toBe(7)
+        ->and($activities[0]->ticket_number)->toBe('TIC-1');
+});
+
+test('an event with a ticket of its own keeps it', function () {
+    $meeting = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'source_id' => 'google_calendar',
+        'external_id' => 'weekly-sync',
+        'event_type_id' => 'calendar',
+        'started_at' => Carbon::parse('2026-07-16 10:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:30'),
+    ]);
+    $meeting->setRelation('eventType', new EventType(['id' => 'calendar', 'weight' => 1]));
+    $previousBooking = new PreviousSequenceBooking(
+        sourceId: 'google_calendar',
+        externalId: 'weekly-sync',
+        customerId: 'customerX',
+        budgetId: 7,
+        ticketNumber: 'TIC-1',
+        isInternal: false,
+        startedAt: Carbon::parse('2026-07-09 10:00'),
+    );
+
+    $activities = (new ActivityProjector)->project(collect([$meeting]), collect(), collect([$previousBooking]));
+
+    expect($activities[0]->ticket_number)->toBe('TIC-2');
 });
 
 test('a meeting booked like its previous sequence entry chains with adjacent work of that customer', function () {
@@ -806,6 +943,7 @@ test('a meeting booked like its previous sequence entry chains with adjacent wor
         externalId: 'weekly-sync',
         customerId: 'customerX',
         budgetId: null,
+        ticketNumber: null,
         isInternal: false,
         startedAt: Carbon::parse('2026-07-09 10:00'),
     );

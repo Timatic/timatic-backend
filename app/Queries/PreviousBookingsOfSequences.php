@@ -19,7 +19,7 @@ class PreviousBookingsOfSequences
     public static function query(int $userId, Collection $events): Builder
     {
         return Entry::query()
-            ->select(['events.source_id', 'events.external_id', 'entries.customer_id', 'entries.budget_id', 'entries.is_internal', 'entries.started_at'])
+            ->select(['events.source_id', 'events.external_id', 'entries.customer_id', 'entries.budget_id', 'entries.ticket_number', 'entries.is_internal', 'entries.started_at'])
             ->join('activities', 'activities.entry_suggestion_id', '=', 'entries.entry_suggestion_id')
             ->join('activity_event', 'activity_event.activity_id', '=', 'activities.id')
             ->join('events', 'events.id', '=', 'activity_event.event_id')

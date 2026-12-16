@@ -37,7 +37,7 @@ class SuggestionProjector
             ->groupBy('customer_id')
             ->flatMap(fn (Collection $activitiesOfCustomer) => $this->chainIntoSuggestions($activitiesOfCustomer, $date));
 
-        return $this->mergeSuggestionsSharingAnEvent($customerlessSuggestions->concat($customerSuggestions));
+        return $this->mergeSuggestionsSharingAnEvent($customerlessSuggestions)->concat($customerSuggestions);
     }
 
     /**
@@ -71,39 +71,21 @@ class SuggestionProjector
     }
 
     /**
-     * Walks the customer's activities in chronological order, adding each
-     * one to the day's suggestion of its ticket, or else to the preceding
-     * suggestion when it chains onto that suggestion.
-     *
      * @param  Collection<int, Activity>  $activities
      * @return Collection<int, EntrySuggestion>
      */
     private function chainIntoSuggestions(Collection $activities, CarbonInterface $date): Collection
     {
         $suggestions = collect();
-        $currentSuggestion = null;
 
         foreach ($activities->sortBy('started_at') as $activity) {
-            $suggestionOfTicket = $activity->ticket_number === null ? null : $suggestions->first(
-                fn (EntrySuggestion $suggestion) => $suggestion->ticket_number === $activity->ticket_number
-                    && $this->canChainOnto($activity, $suggestion)
-            );
+            $suggestion = $suggestions->first(fn (EntrySuggestion $suggestion) => $this->canChainOnto($activity, $suggestion));
 
-            if ($suggestionOfTicket !== null) {
-                $suggestionOfTicket->addActivity($activity);
-                $currentSuggestion = $suggestionOfTicket;
-
-                continue;
+            if ($suggestion === null) {
+                $suggestions->push($this->suggestionStartingWith($activity, $date));
+            } else {
+                $suggestion->addActivity($activity);
             }
-
-            if ($currentSuggestion !== null && $this->canChainOnto($activity, $currentSuggestion)) {
-                $currentSuggestion->addActivity($activity);
-
-                continue;
-            }
-
-            $currentSuggestion = $this->suggestionStartingWith($activity, $date);
-            $suggestions->push($currentSuggestion);
         }
 
         return $suggestions;
@@ -120,26 +102,16 @@ class SuggestionProjector
 
     private function canChainOnto(Activity $activity, EntrySuggestion $suggestion): bool
     {
-        if ($suggestion->is_internal !== $activity->is_internal) {
-            return false;
-        }
-
-        if (! $this->compatible($suggestion->budget_id, $activity->budget_id)) {
-            return false;
-        }
-
-        if (! $this->compatible($suggestion->ticket_number, $activity->ticket_number)) {
-            return false;
-        }
-
-        return true;
+        return $suggestion->ticket_number === $activity->ticket_number
+            && $this->compatible($suggestion->budget_id, $activity->budget_id)
+            && $this->compatible($suggestion->is_internal, $activity->is_internal);
     }
 
     /**
      * Two values are compatible for chaining when either is unset, or when
      * both are set and equal.
      */
-    private function compatible(int|string|null $a, int|string|null $b): bool
+    private function compatible(int|bool|null $a, int|bool|null $b): bool
     {
         return $a === null || $b === null || $a === $b;
     }
