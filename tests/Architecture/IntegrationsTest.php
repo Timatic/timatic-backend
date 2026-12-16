@@ -132,8 +132,10 @@ test('an integration loads its config, views, translations and migrations under 
     $types = integrationTypes($namespace);
 
     foreach (glob("{$path}/config/*.php") as $config) {
-        expect($types)->toContain(basename($config, '.php'))
-            ->and(config()->has(basename($config, '.php')))->toBeTrue();
+        $configName = basename($config, '.php');
+
+        expect($types)->toContain($configName)
+            ->and(config()->has($configName))->toBeTrue();
     }
 
     if (is_dir("{$path}/resources/views")) {
@@ -171,8 +173,10 @@ test('the filament pages of an integration are registered under the type in thei
 })->with($packagesByName);
 
 test('every type of an integration has a settings page that renames and deletes it', function (string $path, string $namespace): void {
-    expect("{$path}/src/Filament/Pages/SettingsPage.php")->toBeFile();
-    expect((string) file_get_contents("{$path}/src/Filament/Pages/SettingsPage.php"))->toContain("TextInput::make('title')", "Action::make('save')", 'DeleteAction::make()');
+    $settingsPage = "{$path}/src/Filament/Pages/SettingsPage.php";
+
+    expect($settingsPage)->toBeFile();
+    expect((string) file_get_contents($settingsPage))->toContain("TextInput::make('title')", "Action::make('save')", 'DeleteAction::make()');
 
     foreach (integrationTypes($namespace) as $type) {
         $settingsPages = collect(app(IntegrationTypeRegistry::class)->pageClasses($type))
@@ -298,8 +302,7 @@ test('saloon requests map their response to a DTO', function () use ($packages):
 
 arch('capability providers implement their interface', function (string $provider, string $interface) use ($packages): void {
     $providerClasses = $packages
-        ->flatMap(fn (string $namespace, string $path): Collection => integrationProviders($path, $namespace, $provider))
-        ->values();
+        ->flatMap(fn (string $namespace, string $path): Collection => integrationProviders($path, $namespace, $provider));
 
     expect($providerClasses)->not->toBeEmpty();
     expect($providerClasses->all())->toImplement($interface);

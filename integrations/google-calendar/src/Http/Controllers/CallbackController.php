@@ -21,9 +21,10 @@ class CallbackController
 
     /**
      * A user who declines at Google comes back carrying an error rather than a code. That is an
-     * answer, not a failure, so they are returned to the frontend with nothing connected. A failed connect lands there too: a stale or replayed callback is answered by
-     * connecting again, not by an error page. A fresh connection fills the past 30 days, so the user
-     * sees suggestions for recent meetings right away instead of only those still to come.
+     * answer, not a failure, so they are returned to the frontend with nothing connected. A failed
+     * connect lands there too: a stale or replayed callback is answered by connecting again, not by
+     * an error page. A fresh connection fills the past 30 days, so the user sees suggestions for
+     * recent meetings right away instead of only those still to come.
      */
     #[ExcludeRouteFromDocs]
     public function __invoke(Request $request): RedirectResponse
