@@ -10,7 +10,7 @@ use Timatic\Rework\Filament\Pages\SettingsPage;
 
 it('deletes an integration from its settings page', function () {
     $user = User::factory()->create();
-    $user->assignRole(Role::findOrCreate('super_admin'));
+    $user->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($user);
     Filament::setCurrentPanel('admin');
     $integration = Integration::factory()->create(['type' => 'rework', 'config' => []]);

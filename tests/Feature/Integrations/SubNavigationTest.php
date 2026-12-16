@@ -14,7 +14,7 @@ use Timatic\Tempo\Filament\Pages\SettingsPage as TempoSettingsPage;
 
 it('shows the pages of an integration as a menu with the current page active', function (string $type, string $page, array $menu, string $activeLabel) {
     $user = User::factory()->create();
-    $user->assignRole(Role::findOrCreate('super_admin'));
+    $user->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($user);
     app()->setLocale('nl');
     $integration = Integration::factory()->create(['type' => $type]);
@@ -65,7 +65,7 @@ it('shows the pages of an integration as a menu with the current page active', f
 
 it('shows no menu for an integration with a single page', function () {
     $user = User::factory()->create();
-    $user->assignRole(Role::findOrCreate('super_admin'));
+    $user->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($user);
     $integration = Integration::factory()->create(['type' => 'tempo']);
 
@@ -76,7 +76,7 @@ it('shows no menu for an integration with a single page', function () {
 
 it('opens an integration on its landing page', function (string $type, string $landingPage) {
     $user = User::factory()->create();
-    $user->assignRole(Role::findOrCreate('super_admin'));
+    $user->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($user);
     $integration = Integration::factory()->create(['type' => $type]);
 

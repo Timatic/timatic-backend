@@ -26,7 +26,7 @@ return [
     'auth_provider_model' => 'App\\Models\\User',
 
     'super_admin' => [
-        'enabled' => true,
+        'enabled' => false,
         'name' => 'super_admin',
         'define_via_gate' => true,
         'intercept_gate' => 'before',
