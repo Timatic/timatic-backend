@@ -43,11 +43,11 @@ it('asks google for calendar access on its own rather than at login', function (
         ->and(Cache::get(GoogleProduct::Calendar->stateCacheKey($query['state'])))->toBe($user->id);
 });
 
-it('refuses a connect url without a valid signature', function () {
+it('refuses a connect url without a valid signature', function (string $connectRoute) {
     $user = User::factory()->create();
 
-    $this->get(route('google_calendar.connect', ['user' => $user->id]))->assertForbidden();
-});
+    $this->get(route($connectRoute, ['user' => $user->id]))->assertForbidden();
+})->with(['google_calendar.connect', 'google_meet.connect']);
 
 it('stores the calendar tokens the user granted', function () {
     config(['app.frontend_url' => 'https://app.timatic.test']);
