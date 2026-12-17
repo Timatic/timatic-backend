@@ -21,6 +21,7 @@ readonly class CalendarEvent
         public ?string $recurringEventId = null,
         public ?string $meetingCode = null,
         public array $attendeeEmailAddresses = [],
+        public bool $isDeclined = false,
     ) {}
 
     /** @param array<string, mixed> $item */
@@ -45,6 +46,7 @@ readonly class CalendarEvent
                 fn (array $attendee): ?string => ($attendee['self'] ?? false) || ($attendee['resource'] ?? false) ? null : ($attendee['email'] ?? null),
                 $attendees,
             ))),
+            isDeclined: array_any($attendees, fn (array $attendee): bool => ($attendee['self'] ?? false) && ($attendee['responseStatus'] ?? null) === 'declined'),
         );
     }
 

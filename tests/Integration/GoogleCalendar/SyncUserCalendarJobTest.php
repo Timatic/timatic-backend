@@ -444,3 +444,62 @@ it('fetches the events since a given date to recover missed suggestions', functi
 
     expect(Event::sole()->title)->toBe('Sprint review');
 });
+
+it('does not create an event for an invitation the user declined', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'declined-by-user',
+                    'status' => 'confirmed',
+                    'summary' => 'Declined by the user',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'attendees' => [['email' => 'me@example.org', 'self' => true, 'responseStatus' => 'declined']],
+                ],
+                [
+                    'id' => 'declined-by-colleague',
+                    'status' => 'confirmed',
+                    'summary' => 'Declined by a colleague',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'attendees' => [
+                        ['email' => 'me@example.org', 'self' => true, 'responseStatus' => 'accepted'],
+                        ['email' => 'jan@example.org', 'responseStatus' => 'declined'],
+                    ],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::sole()->title)->toBe('Declined by a colleague');
+});
+
+it('stores a calendar item as planned work with the code of its meet call', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'summary' => 'Standup',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    $event = Event::sole();
+    expect($event->meta_data['meetingCode'])->toBe('abc-defg-hij')
+        ->and($event->eventType?->is_planned)->toBeTrue();
+});
