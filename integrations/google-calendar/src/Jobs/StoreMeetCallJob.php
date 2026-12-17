@@ -4,30 +4,18 @@ declare(strict_types=1);
 
 namespace Timatic\GoogleCalendar\Jobs;
 
-use App\DataTransferObjects\Ticket;
-use App\Integrations\Tickets\TicketService;
-use App\Models\Event;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Timatic\GoogleCalendar\Connector;
-use Timatic\GoogleCalendar\DataTransferObjects\CalendarEvent;
-use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
-use Timatic\GoogleCalendar\OAuthService;
-use Timatic\GoogleCalendar\Requests\ListEventsRequest;
-use Timatic\GoogleCalendar\Services\AttendeeCustomerService;
+use Timatic\GoogleCalendar\DataTransferObjects\AttendedCall;
+use Timatic\GoogleCalendar\DataTransferObjects\ParticipantSession;
+use Timatic\GoogleCalendar\Services\MeetCallService;
 
 class StoreMeetCallJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
-
-    public const SOURCE_ID = 'google_meet';
-
-    public const EVENT_TYPE_MEETING_ATTENDED = 'meeting_attended';
-
-    private const MARGIN_MINUTES = 30;
 
     public int $tries = 3;
 
@@ -41,73 +29,21 @@ class StoreMeetCallJob implements ShouldQueue
         private readonly CarbonImmutable $endedAt,
     ) {}
 
-    public function handle(OAuthService $oauthService, TicketService $ticketService, AttendeeCustomerService $attendeeCustomerService): void
+    public function handle(MeetCallService $meetCallService): void
     {
-        $calendarEvent = $this->findCalendarEvent($oauthService);
+        $call = $this->attendedCall();
+        $calendarEvents = $meetCallService->fetchCalendarEvents($this->userId, $this->startedAt, $this->endedAt);
 
-        if ($calendarEvent === null) {
-            $this->storeEvent($this->title, null, null);
-
-            return;
-        }
-
-        $ticket = $ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
-
-        $this->storeEvent(
-            $calendarEvent->title,
-            $ticket,
-            $ticket->customer_id ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
-        );
+        $meetCallService->storeCall($this->userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents), $this->title);
     }
 
     public function failed(): void
     {
-        $this->storeEvent($this->title, null, null);
+        app(MeetCallService::class)->storeCall($this->userId, $this->attendedCall(), null, $this->title);
     }
 
-    private function findCalendarEvent(OAuthService $oauthService): ?CalendarEvent
+    private function attendedCall(): AttendedCall
     {
-        $connection = GoogleCalendarConnection::query()->where('user_id', $this->userId)->first();
-
-        if ($connection === null) {
-            return null;
-        }
-
-        $connection = $oauthService->refreshIfExpired($connection);
-
-        if ($connection === null) {
-            return null;
-        }
-
-        $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest(
-            endingAfter: $this->startedAt->subMinutes(self::MARGIN_MINUTES),
-            startingBefore: $this->endedAt->addMinutes(self::MARGIN_MINUTES),
-        ));
-
-        $calendarEvents = $response->throw()->dto();
-
-        return $calendarEvents
-            ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $this->meetingCode && ! $calendarEvent->isPrivate())
-            ->sortBy(fn (CalendarEvent $calendarEvent): float => abs($calendarEvent->startedAt->diffInSeconds($this->startedAt)))
-            ->first();
-    }
-
-    private function storeEvent(?string $title, ?Ticket $ticket, ?int $customerId): void
-    {
-        Event::firstOrCreate([
-            'source_id' => self::SOURCE_ID,
-            'external_id' => $this->meetingCode,
-            'user_id' => $this->userId,
-            'started_at' => $this->startedAt,
-        ], [
-            'event_type_id' => self::EVENT_TYPE_MEETING_ATTENDED,
-            'title' => $title === null ? null : mb_substr($title, 0, 255),
-            'ticket_id' => $ticket?->id,
-            'ticket_number' => $ticket?->number,
-            'ticket_type' => $ticket?->type,
-            'customer_id' => $customerId,
-            'budget_id' => $ticket?->budget_id,
-            'ended_at' => $this->endedAt,
-        ]);
+        return new AttendedCall($this->meetingCode, collect([new ParticipantSession($this->startedAt, $this->endedAt)]));
     }
 }

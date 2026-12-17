@@ -112,6 +112,15 @@ events it missed; their days are rebuilt into suggestions as they come in:
 php artisan google-calendar:sync --since=2026-11-27
 ```
 
+### Fetch missed Google Meet calls
+
+The scheduled sync looks back a day. Fetch the calls it missed in a longer outage; Google keeps
+them for 30 days:
+
+```bash
+php artisan google-meet:sync --since=2026-11-27
+```
+
 ## License
 
 Copyright (c) 2025 Timatic.

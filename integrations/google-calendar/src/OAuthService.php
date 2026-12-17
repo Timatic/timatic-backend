@@ -10,8 +10,8 @@ use Illuminate\Support\Str;
 use RuntimeException;
 use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Exceptions\Request\RequestException;
-use Timatic\GoogleCalendar\Exceptions\CalendarConnectionFailedException;
-use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\Exceptions\GoogleConnectionFailedException;
+use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\Requests\ExchangeCodeRequest;
 use Timatic\GoogleCalendar\Requests\RefreshTokenRequest;
 use Timatic\GoogleCalendar\Requests\RevokeTokenRequest;
@@ -19,27 +19,24 @@ use Timatic\GoogleCalendar\Requests\RevokeTokenRequest;
 class OAuthService
 {
     /**
-     * Ties the code Google sends back to the user who asked for it, so a code from anywhere else is
-     * refused. The cache holds it because the flow starts from a signed url rather than a session.
-     */
-    public const STATE_CACHE_PREFIX = 'google_calendar.state.';
-
-    /**
-     * Calendar access is asked for here rather than at login, so a user who does not want their
-     * calendar read never sees the consent screen. Consent is forced because Google hands out a
+     * Access is asked for here rather than at login, so a user who does not want their calendar or
+     * calls read never sees the consent screen. Consent is forced because Google hands out a
      * refresh token on a first authorization only, and the sync cannot run without one.
+     *
+     * The state ties the code Google sends back to the user who asked for it, so a code from anywhere
+     * else is refused. The cache holds it because the flow starts from a signed url rather than a session.
      */
-    public function buildAuthorizationUrl(User $user): string
+    public function buildAuthorizationUrl(User $user, GoogleProduct $product): string
     {
         $nonce = Str::random(32);
 
-        Cache::put(self::STATE_CACHE_PREFIX.$nonce, $user->id, now()->addMinutes(10));
+        Cache::put($product->stateCacheKey($nonce), $user->id, now()->addMinutes(10));
 
         return 'https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query([
             'client_id' => config('google_calendar.client_id'),
             'redirect_uri' => config('google_calendar.redirect'),
             'response_type' => 'code',
-            'scope' => 'https://www.googleapis.com/auth/calendar.events.readonly',
+            'scope' => $product->scope(),
             'access_type' => 'offline',
             'prompt' => 'consent',
             'state' => $nonce,
@@ -47,47 +44,61 @@ class OAuthService
     }
 
     /**
-     * @throws CalendarConnectionFailedException
+     * @throws GoogleConnectionFailedException
      */
-    public function handleCallback(string $code, string $state): GoogleCalendarConnection
+    public function handleCallback(string $code, string $state): GoogleConnection
     {
-        $user = User::find((int) Cache::pull(self::STATE_CACHE_PREFIX.$state))
-            ?? throw CalendarConnectionFailedException::unknownState();
+        $product = collect(GoogleProduct::cases())->first(fn (GoogleProduct $product): bool => Cache::has($product->stateCacheKey($state)))
+            ?? throw GoogleConnectionFailedException::unknownState();
+
+        $user = User::find((int) Cache::pull($product->stateCacheKey($state)))
+            ?? throw GoogleConnectionFailedException::unknownState();
 
         $response = new OAuthConnector()->send(new ExchangeCodeRequest($code));
 
         if ($response->failed()) {
-            throw CalendarConnectionFailedException::codeRefused($response->status());
+            throw GoogleConnectionFailedException::codeRefused($response->status());
         }
 
         $tokens = $response->dto();
 
-        $connection = GoogleCalendarConnection::firstOrNew(['user_id' => $user->id]);
+        $connection = $product->connectionClass()::firstOrNew(['user_id' => $user->id]);
 
         // Google may leave the refresh token out on a reconnect; the one already held stays valid.
         $connection->fill([
             'access_token' => $tokens->accessToken,
             'refresh_token' => $tokens->refreshToken
                 ?? $connection->refresh_token
-                ?? throw CalendarConnectionFailedException::missingRefreshToken(),
+                ?? throw GoogleConnectionFailedException::missingRefreshToken(),
             'expires_at' => $tokens->expiresAt(),
-        ])->save();
+        ]);
+
+        if ($connection instanceof GoogleMeetConnection) {
+            $connection->google_user_id = $tokens->googleUserId ?? throw GoogleConnectionFailedException::missingGoogleUserId();
+        }
+
+        $connection->save();
 
         return $connection;
     }
 
     /**
      * Null means the connection is gone: disconnected while this waited, or refused by Google.
+     *
+     * @template TConnection of GoogleConnection
+     *
+     * @param  TConnection  $connection
+     * @return TConnection|null
      */
-    public function refreshIfExpired(GoogleCalendarConnection $connection): ?GoogleCalendarConnection
+    public function refreshIfExpired(GoogleConnection $connection): ?GoogleConnection
     {
         if (! $connection->hasExpired()) {
             return $connection;
         }
 
-        $lock = Cache::lock('google_calendar.token.refresh.'.$connection->user_id, 10);
+        $lock = Cache::lock("{$connection->getTable()}.token.refresh.{$connection->user_id}", 10);
 
-        return $lock->block(10, function () use ($connection): ?GoogleCalendarConnection {
+        return $lock->block(10, function () use ($connection): ?GoogleConnection {
             $current = $connection->fresh();
 
             if ($current === null || ! $current->hasExpired()) {
@@ -98,26 +109,34 @@ class OAuthService
         });
     }
 
-    /**
-     * Revokes the grant at Google before forgetting it. Google only hands out a refresh token on a
-     * first authorization, so a grant left standing would leave the user unable to reconnect.
-     */
-    public function disconnect(GoogleCalendarConnection $connection): void
+    public function disconnect(GoogleConnection $connection): void
     {
+        $connection->delete();
+
+        $hasOtherConnection = collect(GoogleProduct::cases())
+            ->contains(fn (GoogleProduct $product): bool => $product->connectionClass()::query()->where('user_id', $connection->user_id)->exists());
+
+        if ($hasOtherConnection) {
+            return;
+        }
+
         try {
             new OAuthConnector()->send(new RevokeTokenRequest((string) $connection->refresh_token));
         } catch (FatalRequestException|RequestException) {
             // Unreachable or already gone at Google; forgetting it here is the whole point.
         }
-
-        $connection->delete();
     }
 
     /**
      * A refusal means Google no longer honours the grant, which the user can only answer by
      * connecting again, so the connection is dropped rather than kept in a state that cannot work.
+     *
+     * @template TConnection of GoogleConnection
+     *
+     * @param  TConnection  $connection
+     * @return TConnection|null
      */
-    private function refreshTokens(GoogleCalendarConnection $connection): ?GoogleCalendarConnection
+    private function refreshTokens(GoogleConnection $connection): ?GoogleConnection
     {
         $response = new OAuthConnector()->send(
             new RefreshTokenRequest((string) $connection->refresh_token)
