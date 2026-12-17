@@ -109,11 +109,6 @@ class OAuthService
         });
     }
 
-    /**
-     * Revokes the grant at Google before forgetting it. Google only hands out a refresh token on a
-     * first authorization, so a grant left standing would leave the user unable to reconnect.
-     * Revoking one refresh token ends everything the user granted Timatic, so it waits for the last one.
-     */
     public function disconnect(GoogleConnection $connection): void
     {
         $connection->delete();
