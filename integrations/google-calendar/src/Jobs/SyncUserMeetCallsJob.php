@@ -6,16 +6,22 @@ namespace Timatic\GoogleCalendar\Jobs;
 
 use App\Models\Event;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Saloon\Exceptions\Request\RequestException;
 use Saloon\Exceptions\Request\Statuses\ForbiddenException;
 use Saloon\Exceptions\Request\Statuses\NotFoundException;
+use Throwable;
+use Timatic\GoogleCalendar\DataTransferObjects\AttendedCall;
 use Timatic\GoogleCalendar\DataTransferObjects\ConferenceRecord;
 use Timatic\GoogleCalendar\DataTransferObjects\Participant;
+use Timatic\GoogleCalendar\DataTransferObjects\ParticipantSession;
 use Timatic\GoogleCalendar\MeetConnector;
 use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -65,59 +71,114 @@ class SyncUserMeetCallsJob implements ShouldQueue
             return;
         }
 
+        $userId = (int) $connection->user_id;
+
         $storedConferenceRecords = Event::query()
             ->where('source_id', MeetCallService::SOURCE_ID)
-            ->where('user_id', $connection->user_id)
+            ->where('user_id', $userId)
             ->whereIn('meta_data->conferenceRecord', $conferenceRecords->pluck('name'))
             ->pluck('meta_data')
             ->pluck('conferenceRecord');
 
-        foreach ($conferenceRecords->whereNotIn('name', $storedConferenceRecords) as $conferenceRecord) {
-            try {
-                $this->storeAttendance($conferenceRecord, $connection, $connector, $meetCallService);
-            } catch (ForbiddenException|NotFoundException $exception) {
-                report($exception);
+        $newConferenceRecords = $conferenceRecords->whereNotIn('name', $storedConferenceRecords);
+
+        $callsWithoutTitle = $meetCallService->unbookedCallsWithoutTitle($userId)
+            ->whereIn('meta_data->conferenceRecord', $conferenceRecords->pluck('name'))
+            ->get()
+            ->groupBy('meta_data.conferenceRecord')
+            ->map($this->storedCall(...));
+
+        if ($newConferenceRecords->isEmpty() && $callsWithoutTitle->isEmpty()) {
+            return;
+        }
+
+        $calendarEvents = $this->fallBackOnLastTry(
+            fn (): Collection => $meetCallService->fetchCalendarEvents($userId, $endedSince, CarbonImmutable::now()),
+            fn (): Collection => new Collection,
+        );
+
+        foreach ($newConferenceRecords as $conferenceRecord) {
+            $call = $this->fetchAttendedCall($conferenceRecord, $connection, $connector);
+
+            if ($call === null) {
+                continue;
+            }
+
+            $this->fallBackOnLastTry(
+                fn () => $meetCallService->storeCall($userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents)),
+                fn () => $meetCallService->storeCall($userId, $call, null),
+            );
+        }
+
+        foreach ($callsWithoutTitle as $call) {
+            $calendarEvent = $meetCallService->findCalendarEvent($call, $calendarEvents);
+
+            if ($calendarEvent !== null) {
+                $meetCallService->storeCall($userId, $call, $calendarEvent);
             }
         }
     }
 
-    private function storeAttendance(
-        ConferenceRecord $conferenceRecord,
-        GoogleMeetConnection $connection,
-        MeetConnector $connector,
-        MeetCallService $meetCallService,
-    ): void {
-        $participant = $connector->paginate(new ListParticipantsRequest($conferenceRecord->name))->collect()
-            ->first(fn (Participant $participant): bool => $participant->googleUserId === $connection->google_user_id);
+    private function fetchAttendedCall(ConferenceRecord $conferenceRecord, GoogleMeetConnection $connection, MeetConnector $connector): ?AttendedCall
+    {
+        try {
+            $participant = $connector->paginate(new ListParticipantsRequest($conferenceRecord->name))->collect()
+                ->first(fn (Participant $participant): bool => $participant->googleUserId === $connection->google_user_id);
 
-        if ($participant === null) {
-            return;
+            if ($participant === null) {
+                return null;
+            }
+
+            $sessions = $connector->paginate(new ListParticipantSessionsRequest($participant->name))->collect()->collect();
+
+            if ($sessions->isEmpty()) {
+                return null;
+            }
+
+            $meetingCode = $connector->send(new GetSpaceRequest($conferenceRecord->spaceName))->throw()->dto()->meetingCode;
+        } catch (ForbiddenException|NotFoundException $exception) {
+            if (Cache::add("google_meet.refused.{$conferenceRecord->name}", true, now()->addHours(self::LOOKBACK_HOURS))) {
+                report($exception);
+            }
+
+            return null;
         }
 
-        $sessions = $connector->paginate(new ListParticipantSessionsRequest($participant->name))->collect()->collect();
+        return new AttendedCall($meetingCode, $sessions, $conferenceRecord->name);
+    }
 
-        if ($sessions->isEmpty()) {
-            return;
-        }
-
-        $meetingCode = $connector->send(new GetSpaceRequest($conferenceRecord->spaceName))->throw()->dto()->meetingCode;
-
-        $calendarEvent = $meetCallService->findCalendarEvent(
-            (int) $connection->user_id,
-            $meetingCode,
-            $sessions->min('startedAt'),
-            $sessions->max('endedAt'),
+    /** @param Collection<int, Event> $events */
+    private function storedCall(Collection $events, string $conferenceRecord): AttendedCall
+    {
+        return new AttendedCall(
+            (string) $events->firstOrFail()->external_id,
+            $events->map(fn (Event $event): ParticipantSession => new ParticipantSession(
+                CarbonImmutable::parse($event->started_at),
+                CarbonImmutable::parse($event->ended_at),
+            ))->toBase(),
+            $conferenceRecord,
         );
+    }
 
-        foreach ($sessions as $session) {
-            $meetCallService->storeCall(
-                (int) $connection->user_id,
-                $meetingCode,
-                $session->startedAt,
-                $session->endedAt,
-                $calendarEvent,
-                conferenceRecord: $conferenceRecord->name,
-            );
+    /**
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $callback
+     * @param  Closure(): TResult  $fallback
+     * @return TResult
+     */
+    private function fallBackOnLastTry(Closure $callback, Closure $fallback): mixed
+    {
+        try {
+            return $callback();
+        } catch (Throwable $exception) {
+            if ($this->attempts() < $this->tries) {
+                throw $exception;
+            }
+
+            report($exception);
+
+            return $fallback();
         }
     }
 

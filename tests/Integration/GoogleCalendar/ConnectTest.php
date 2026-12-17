@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Activity;
+use App\Models\Entry;
+use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +18,7 @@ use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\Requests\ExchangeCodeRequest;
 use Timatic\GoogleCalendar\Requests\ListConferenceRecordsRequest;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
+use Timatic\GoogleCalendar\Services\MeetCallService;
 
 uses(RefreshDatabase::class);
 
@@ -185,4 +189,46 @@ it('stores who the user is at google and fetches the calls of the past 30 days o
 
     $mockClient->assertSent(fn (Request $request, Response $response): bool => $request instanceof ListConferenceRecordsRequest
         && $response->getPendingRequest()->query()->get('filter') === 'end_time>="2026-11-14T12:00:00Z"');
+});
+
+it('names the calls stored before the calendar was connected', function () {
+    $this->travelTo('2026-12-14 12:00:00');
+    $meetConnection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+    $storedCall = [
+        'user_id' => $meetConnection->user_id,
+        'source_id' => MeetCallService::SOURCE_ID,
+        'event_type_id' => MeetCallService::EVENT_TYPE_MEETING_ATTENDED,
+        'external_id' => 'abc-defg-hij',
+        'title' => null,
+        'meta_data' => ['conferenceRecord' => 'conferenceRecords/sync'],
+    ];
+    $unbookedCall = Event::factory()->create([...$storedCall, 'started_at' => '2026-12-01 09:02:00', 'ended_at' => '2026-12-01 09:20:00']);
+    $bookedCall = Event::factory()->create([...$storedCall, 'started_at' => '2026-12-01 09:40:00', 'ended_at' => '2026-12-01 09:58:00']);
+    $suggestion = EntrySuggestion::factory()->create(['user_id' => $meetConnection->user_id]);
+    $bookedCall->activities()->sync(Activity::factory()->create(['user_id' => $meetConnection->user_id, 'entry_suggestion_id' => $suggestion->id]));
+    Entry::factory()->create(['entry_suggestion_id' => $suggestion->id]);
+
+    Cache::put(GoogleProduct::Calendar->stateCacheKey('a-nonce'), $meetConnection->user_id);
+
+    MockClient::global([
+        ExchangeCodeRequest::class => MockResponse::make(['access_token' => 'an-access-token', 'refresh_token' => 'a-refresh-token', 'expires_in' => 3600]),
+        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            'id' => 'weekly-sync',
+            'summary' => 'Weekly sync',
+            'start' => ['dateTime' => '2026-12-01T09:00:00Z'],
+            'end' => ['dateTime' => '2026-12-01T10:00:00Z'],
+            'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
+        ]]]),
+    ]);
+
+    $this->get(route('google_calendar.callback', ['code' => 'a-code', 'state' => 'a-nonce']));
+
+    $calls = Event::where('source_id', MeetCallService::SOURCE_ID)->orderBy('started_at')->get();
+
+    expect($calls->pluck('title')->all())->toBe(['Weekly sync', null])
+        ->and($calls->first()->ended_at->toIso8601ZuluString())->toBe('2026-12-01T09:20:00Z')
+        ->and($calls->first()->meta_data)->toBe(['conferenceRecord' => 'conferenceRecords/sync'])
+        ->and($calls->last()->id)->toBe($bookedCall->id)
+        ->and(Event::find($unbookedCall->id))->toBeNull();
 });

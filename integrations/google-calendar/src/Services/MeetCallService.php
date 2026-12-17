@@ -7,7 +7,11 @@ namespace Timatic\GoogleCalendar\Services;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Timatic\GoogleCalendar\Connector;
+use Timatic\GoogleCalendar\DataTransferObjects\AttendedCall;
 use Timatic\GoogleCalendar\DataTransferObjects\CalendarEvent;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -27,63 +31,86 @@ class MeetCallService
         private readonly AttendeeCustomerService $attendeeCustomerService,
     ) {}
 
-    public function findCalendarEvent(int $userId, string $meetingCode, CarbonImmutable $startedAt, CarbonImmutable $endedAt): ?CalendarEvent
+    /** @return Collection<int, CalendarEvent> */
+    public function fetchCalendarEvents(int $userId, CarbonImmutable $from, CarbonImmutable $until): Collection
     {
         $connection = GoogleCalendarConnection::query()->where('user_id', $userId)->first();
 
         if ($connection === null) {
-            return null;
+            return new Collection;
         }
 
         $connection = $this->oauthService->refreshIfExpired($connection);
 
         if ($connection === null) {
-            return null;
+            return new Collection;
         }
 
         $response = new Connector((string) $connection->access_token)->send(new ListEventsRequest(
-            endingAfter: $startedAt->subMinutes(self::MARGIN_MINUTES),
-            startingBefore: $endedAt->addMinutes(self::MARGIN_MINUTES),
+            endingAfter: $from->subMinutes(self::MARGIN_MINUTES),
+            startingBefore: $until->addMinutes(self::MARGIN_MINUTES),
         ));
 
-        $calendarEvents = $response->throw()->dto();
+        return $response->throw()->dto();
+    }
 
+    /** @param Collection<int, CalendarEvent> $calendarEvents */
+    public function findCalendarEvent(AttendedCall $call, Collection $calendarEvents): ?CalendarEvent
+    {
         return $calendarEvents
-            ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $meetingCode && ! $calendarEvent->isPrivate())
-            ->sortBy(fn (CalendarEvent $calendarEvent): float => abs($calendarEvent->startedAt->diffInSeconds($startedAt)))
+            ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $call->meetingCode && ! $calendarEvent->isPrivate())
+            ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->endedAt->gte($call->startedAt()->subMinutes(self::MARGIN_MINUTES))
+                && $calendarEvent->startedAt->lte($call->endedAt()->addMinutes(self::MARGIN_MINUTES)))
+            ->sortBy(fn (CalendarEvent $calendarEvent): float => abs($calendarEvent->startedAt->diffInSeconds($call->startedAt())))
             ->first();
     }
 
-    public function storeCall(
-        int $userId,
-        string $meetingCode,
-        CarbonImmutable $startedAt,
-        CarbonImmutable $endedAt,
-        ?CalendarEvent $calendarEvent,
-        ?string $fallbackTitle = null,
-        ?string $conferenceRecord = null,
-    ): void {
+    /** @return Builder<Event> */
+    public function unbookedCallsWithoutTitle(int $userId): Builder
+    {
+        return Event::query()
+            ->where('source_id', self::SOURCE_ID)
+            ->where('user_id', $userId)
+            ->whereNull('title')
+            ->whereDoesntHave('activities.entrySuggestion.entry');
+    }
+
+    public function storeCall(int $userId, AttendedCall $call, ?CalendarEvent $calendarEvent, ?string $fallbackTitle = null): void
+    {
         $title = $calendarEvent->title ?? $fallbackTitle;
         $ticket = $calendarEvent === null
             ? null
             : $this->ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
+        $customerId = $ticket->customer_id
+            ?? $this->attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses ?? []);
 
-        Event::firstOrCreate([
-            'source_id' => self::SOURCE_ID,
-            'external_id' => $meetingCode,
-            'user_id' => $userId,
-            'started_at' => $startedAt,
-        ], [
-            'event_type_id' => self::EVENT_TYPE_MEETING_ATTENDED,
-            'title' => $title === null ? null : mb_substr($title, 0, 255),
-            'ticket_id' => $ticket?->id,
-            'ticket_number' => $ticket?->number,
-            'ticket_type' => $ticket?->type,
-            'customer_id' => $ticket->customer_id
-                ?? $this->attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses ?? []),
-            'budget_id' => $ticket?->budget_id,
-            'ended_at' => $endedAt,
-            'meta_data' => $conferenceRecord === null ? null : ['conferenceRecord' => $conferenceRecord],
-        ]);
+        DB::transaction(function () use ($userId, $call, $calendarEvent, $title, $ticket, $customerId): void {
+            if ($calendarEvent !== null) {
+                $this->unbookedCallsWithoutTitle($userId)
+                    ->where('external_id', $call->meetingCode)
+                    ->whereIn('started_at', $call->sessions->pluck('startedAt'))
+                    ->get()
+                    ->each->delete();
+            }
+
+            foreach ($call->sessions as $session) {
+                Event::firstOrCreate([
+                    'source_id' => self::SOURCE_ID,
+                    'external_id' => $call->meetingCode,
+                    'user_id' => $userId,
+                    'started_at' => $session->startedAt,
+                ], [
+                    'event_type_id' => self::EVENT_TYPE_MEETING_ATTENDED,
+                    'title' => $title === null ? null : mb_substr($title, 0, 255),
+                    'ticket_id' => $ticket?->id,
+                    'ticket_number' => $ticket?->number,
+                    'ticket_type' => $ticket?->type,
+                    'customer_id' => $customerId,
+                    'budget_id' => $ticket?->budget_id,
+                    'ended_at' => $session->endedAt,
+                    'meta_data' => $call->conferenceRecord === null ? null : ['conferenceRecord' => $call->conferenceRecord],
+                ]);
+            }
+        });
     }
 }

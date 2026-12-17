@@ -9,6 +9,8 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Timatic\GoogleCalendar\DataTransferObjects\AttendedCall;
+use Timatic\GoogleCalendar\DataTransferObjects\ParticipantSession;
 use Timatic\GoogleCalendar\Services\MeetCallService;
 
 class StoreMeetCallJob implements ShouldQueue
@@ -29,13 +31,19 @@ class StoreMeetCallJob implements ShouldQueue
 
     public function handle(MeetCallService $meetCallService): void
     {
-        $calendarEvent = $meetCallService->findCalendarEvent($this->userId, $this->meetingCode, $this->startedAt, $this->endedAt);
+        $call = $this->attendedCall();
+        $calendarEvents = $meetCallService->fetchCalendarEvents($this->userId, $this->startedAt, $this->endedAt);
 
-        $meetCallService->storeCall($this->userId, $this->meetingCode, $this->startedAt, $this->endedAt, $calendarEvent, $this->title);
+        $meetCallService->storeCall($this->userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents), $this->title);
     }
 
     public function failed(): void
     {
-        app(MeetCallService::class)->storeCall($this->userId, $this->meetingCode, $this->startedAt, $this->endedAt, null, $this->title);
+        app(MeetCallService::class)->storeCall($this->userId, $this->attendedCall(), null, $this->title);
+    }
+
+    private function attendedCall(): AttendedCall
+    {
+        return new AttendedCall($this->meetingCode, collect([new ParticipantSession($this->startedAt, $this->endedAt)]));
     }
 }

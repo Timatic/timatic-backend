@@ -36,12 +36,16 @@ class CallbackController
                     $request->string('state')->toString(),
                 );
 
+                $since = now()->subDays(30)->toImmutable();
+
                 if ($connection instanceof GoogleCalendarConnection) {
-                    SyncUserCalendarJob::dispatch($connection, now()->subDays(30)->toImmutable());
+                    SyncUserCalendarJob::dispatch($connection, $since);
                 }
 
-                if ($connection instanceof GoogleMeetConnection) {
-                    SyncUserMeetCallsJob::dispatch($connection, now()->subDays(30)->toImmutable());
+                $meetConnection = GoogleMeetConnection::query()->where('user_id', $connection->user_id)->first();
+
+                if ($meetConnection !== null) {
+                    SyncUserMeetCallsJob::dispatch($meetConnection, $since);
                 }
             } catch (GoogleConnectionFailedException $exception) {
                 report($exception);
