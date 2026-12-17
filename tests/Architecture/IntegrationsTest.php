@@ -124,7 +124,7 @@ test('integrations have a service provider', function (string $path, string $nam
 
 /*
 |--------------------------------------------------------------------------
-| Types of an integration: one, or one per source when they share a connection
+| Types of an integration: one, or one per source when they share an OAuth client
 |--------------------------------------------------------------------------
 */
 
@@ -250,7 +250,7 @@ test('every suggestion source publishes its icon', function (string $path, strin
 */
 
 arch('integration connectors extend the saloon connector')
-    ->expect($packages->map(fn (string $namespace): string => "{$namespace}\\Connector")->filter(fn (string $class): bool => class_exists($class))->values()->all())
+    ->expect($packages->flatMap(fn (string $namespace, string $path): array => array_map(fn (string $file): string => "{$namespace}\\".basename($file, '.php'), glob("{$path}/src/*Connector.php")))->values()->all())
     ->toExtend(Connector::class);
 
 test('an integration with oauth ships the full token flow', function (string $path, string $namespace): void {
