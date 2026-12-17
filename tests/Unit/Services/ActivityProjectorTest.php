@@ -1709,3 +1709,40 @@ test('observed work keeps its ticket unknown when the plan is for another custom
     'another budget' => [['budget_id' => 2]],
     'mostly after the plan' => [['started_at' => '2026-07-16 09:50', 'ended_at' => '2026-07-16 10:30']],
 ]);
+
+test('the ticket of the plan observed work lies in goes before the ticket of adjacent work', function () {
+    $browserType = new EventType(['id' => 'browser_focus', 'weight' => 100]);
+    $adjacent = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 08:40'),
+        'ended_at' => Carbon::parse('2026-07-16 09:00'),
+    ]);
+    $adjacent->setRelation('eventType', $browserType);
+    $duringPlan = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:20'),
+    ]);
+    $duringPlan->setRelation('eventType', $browserType);
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$adjacent, $duringPlan, $planned]), collect());
+
+    expect($activities[0]->events->all())->toBe([$adjacent])
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:00'))
+        ->and($activities[1]->events->all())->toBe([$duringPlan])
+        ->and($activities[1]->ticket_number)->toBe('TIC-1');
+});
