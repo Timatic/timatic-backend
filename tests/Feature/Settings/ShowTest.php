@@ -29,6 +29,15 @@ it('returns whether the description is optional on an entry with a ticket', func
         ->assertJsonPath('data.attributes.descriptionIsOptionalWithTicket', true);
 });
 
+it('returns after how many days entries are locked', function () {
+    $this->loginUser();
+    config(['timatic.entries_locked_after_days' => 365]);
+
+    $this->getJson('settings')
+        ->assertSuccessful()
+        ->assertJsonPath('data.attributes.entriesLockedAfterDays', 365);
+});
+
 it('includes the attributes that packages registered', function () {
     $this->loginUser();
     app(SettingsRegistry::class)->register('subscription', fn (): array => ['plan' => 'team']);
