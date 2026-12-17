@@ -33,6 +33,9 @@ class ActivityProjector
     /** @var Collection<int, PreviousSequenceBooking> */
     private Collection $previousSequenceBookings;
 
+    /** @var Collection<int, Event> */
+    private Collection $plannedEvents;
+
     public function __construct()
     {
         $this->activities = collect();
@@ -54,7 +57,7 @@ class ActivityProjector
                 ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
         })->values();
 
-        [$plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
+        [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
 
         /** @var Collection<int, Event> $unclaimed */
         $unclaimed = collect();
@@ -110,21 +113,20 @@ class ActivityProjector
             }
         }
 
-        $this->fillGapsWithPlannedEvents($plannedEvents, $observedEvents);
+        $this->fillGapsWithPlannedEvents($observedEvents);
 
         return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
     }
 
     /**
-     * @param  Collection<int, Event>  $plannedEvents
      * @param  Collection<int, Event>  $observedEvents
      */
-    private function fillGapsWithPlannedEvents(Collection $plannedEvents, Collection $observedEvents): void
+    private function fillGapsWithPlannedEvents(Collection $observedEvents): void
     {
         /** @var Collection<int, Activity> $plannedActivities */
         $plannedActivities = collect();
 
-        foreach ($plannedEvents as $event) {
+        foreach ($this->plannedEvents as $event) {
             if ($this->isMeasuredByAttendedCall($event, $observedEvents)) {
                 continue;
             }
@@ -398,7 +400,36 @@ class ActivityProjector
 
     private function ticketNumber(Event $event): ?string
     {
+        return $this->ownTicketNumber($event) ?? $this->ticketNumberOfSurroundingPlan($event);
+    }
+
+    private function ownTicketNumber(Event $event): ?string
+    {
         return $event->ticket_number ?? $this->previousBookingForCustomerOf($event)?->ticketNumber;
+    }
+
+    private function ticketNumberOfSurroundingPlan(Event $event): ?string
+    {
+        $customerId = $this->customerId($event);
+
+        if ($customerId === null || $event->eventType?->is_planned === true) {
+            return null;
+        }
+
+        $plan = $this->plannedEvents->first(fn (Event $plan) => $this->ownTicketNumber($plan) !== null
+            && ! $this->isOtherCustomer($customerId, $this->customerId($plan))
+            && $this->budgetsAreCompatible($this->budgetId($event), $this->budgetId($plan))
+            && $this->liesMostlyWithin($event, $plan));
+
+        return $plan === null ? null : $this->ownTicketNumber($plan);
+    }
+
+    private function liesMostlyWithin(Event $event, Event $plan): bool
+    {
+        $start = $event->effectiveStart();
+        $secondsWithinPlan = $start->max($plan->effectiveStart())->diffInSeconds($event->ended_at->min($plan->ended_at));
+
+        return $secondsWithinPlan > $start->diffInSeconds($event->ended_at) / 2;
     }
 
     private function isInternal(Event $event): ?bool

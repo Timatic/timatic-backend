@@ -1641,3 +1641,71 @@ test('a planned meeting claims no time once its call was attended', function () 
         ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:15'))
         ->and($activities[1]->events->all())->toBe([$laterWithSameCode]);
 });
+
+test('observed work without a ticket takes the ticket of the plan of its customer it lies in', function () {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:25'),
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'source_id' => 'google_calendar',
+        'external_id' => 'weekly',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+    $previousBooking = new PreviousSequenceBooking(
+        sourceId: 'google_calendar',
+        externalId: 'weekly',
+        customerId: 'customerX',
+        budgetId: null,
+        ticketNumber: 'TIC-1',
+        isInternal: false,
+        startedAt: Carbon::parse('2026-07-09 09:00'),
+    );
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect(), collect([$previousBooking]));
+
+    expect($activities[0]->events->all())->toBe([$observed])
+        ->and($activities[0]->ticket_number)->toBe('TIC-1')
+        ->and($observed->ticket_number)->toBeNull();
+});
+
+test('observed work keeps its ticket unknown when the plan is for another customer or budget or covers only part of it', function (array $attributes) {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 1,
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:25'),
+        ...$attributes,
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 1,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect());
+
+    expect($activities[0]->events->all())->toBe([$observed])
+        ->and($activities[0]->ticket_number)->toBeNull();
+})->with([
+    'another customer' => [['customer_id' => 'customerY']],
+    'no customer' => [['customer_id' => null]],
+    'another budget' => [['budget_id' => 2]],
+    'mostly after the plan' => [['started_at' => '2026-07-16 09:50', 'ended_at' => '2026-07-16 10:30']],
+]);
