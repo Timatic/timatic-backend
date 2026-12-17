@@ -9237,6 +9237,9 @@
                             },
                             "descriptionIsOptionalWithTicket": {
                                 "type": "boolean"
+                            },
+                            "entriesLockedAfterDays": {
+                                "type": "integer"
                             }
                         },
                         "additionalProperties": {}
