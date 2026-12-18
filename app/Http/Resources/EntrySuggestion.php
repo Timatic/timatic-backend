@@ -48,6 +48,6 @@ class EntrySuggestion extends JsonApiResource
      * @var array<string, class-string>
      */
     public array $relationships = [
-        'activities' => Activity::class,
+        'suggestionBlocks' => SuggestionBlock::class,
     ];
 }

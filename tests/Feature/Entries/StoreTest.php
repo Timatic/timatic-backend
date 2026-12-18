@@ -1,12 +1,12 @@
 <?php
 
-use App\Models\Activity;
 use App\Models\ApiToken;
 use App\Models\Budget;
 use App\Models\BudgetVersion;
 use App\Models\Customer;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
+use App\Models\SuggestionBlock;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -86,7 +86,7 @@ it('stores an entry with a suggestion id', function () {
 
     /** @var EntrySuggestion $entrySuggestion */
     $entrySuggestion = EntrySuggestion::factory()
-        ->has(Activity::factory()->state([
+        ->has(SuggestionBlock::factory()->state([
             'started_at' => Carbon::now(),
             'ended_at' => Carbon::now()->addHour(),
         ]))
@@ -97,8 +97,8 @@ it('stores an entry with a suggestion id', function () {
             'date' => $this->faker->date(),
         ]);
 
-    /** @var Activity $activity */
-    $activity = $entrySuggestion->activities->first();
+    /** @var SuggestionBlock $block */
+    $block = $entrySuggestion->suggestionBlocks->first();
 
     $response = $this->postJson('entries', [
         'type' => 'entries',
@@ -108,8 +108,8 @@ it('stores an entry with a suggestion id', function () {
             'ticketId' => $entrySuggestion->ticket_id,
             'customerId' => (string) $entrySuggestion->customer_id,
             'userId' => (string) $entrySuggestion->user_id,
-            'startedAt' => $activity->started_at,
-            'endedAt' => $activity->ended_at,
+            'startedAt' => $block->started_at,
+            'endedAt' => $block->ended_at,
             'entryType' => 'regular',
             'isInternal' => true,
             'hasOvertime' => false,

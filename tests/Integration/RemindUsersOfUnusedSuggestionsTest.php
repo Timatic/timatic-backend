@@ -2,10 +2,10 @@
 
 use App\Jobs\RemindUsersOfUnusedSuggestions;
 use App\Mail\UnusedSuggestionsMail;
-use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
+use App\Models\SuggestionBlock;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -123,7 +123,7 @@ function createSuggestions(int $userId, Carbon $date, ?string $ticketNumber = nu
     Event::fake();
 
     EntrySuggestion::factory()
-        ->has(Activity::factory()->count(1)->state([
+        ->has(SuggestionBlock::factory()->count(1)->state([
             'user_id' => $userId,
             'started_at' => $date,
             'ended_at' => $date->clone()->addMinutes(90),

@@ -29,7 +29,7 @@ use Illuminate\Support\Collection;
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property ?User $user
- * @property Collection<int, Activity> $activities
+ * @property Collection<int, SuggestionBlock> $suggestionBlocks
  * @property ?Entry $entry
  * @property ?Ticket $ticket
  */
@@ -60,7 +60,7 @@ class EntrySuggestion extends Model
     }
 
     /**
-     * Pruned together with its activities: an open suggestion would be left empty,
+     * Pruned together with its blocks: an open suggestion would be left empty,
      * and a dismissal has nothing left to suppress once its events are gone.
      *
      * @return Builder<static>
@@ -74,46 +74,46 @@ class EntrySuggestion extends Model
     }
 
     /**
-     * Fields still unknown are taken from the activity, so the suggestion
-     * becomes more specific with every activity added.
+     * Fields still unknown are taken from the block, so the suggestion
+     * becomes more specific with every block added.
      *
      * @throws ConflictingSuggestionFieldException
      */
-    public function addActivity(Activity $activity): void
+    public function addBlock(SuggestionBlock $block): void
     {
         foreach (['customer_id', 'budget_id', 'ticket_number'] as $definingField) {
-            if ($this->{$definingField} !== null && $activity->{$definingField} !== null && $this->{$definingField} !== $activity->{$definingField}) {
-                throw ConflictingSuggestionFieldException::between($definingField, $this->{$definingField}, $activity->{$definingField});
+            if ($this->{$definingField} !== null && $block->{$definingField} !== null && $this->{$definingField} !== $block->{$definingField}) {
+                throw ConflictingSuggestionFieldException::between($definingField, $this->{$definingField}, $block->{$definingField});
             }
         }
 
-        $activities = $this->relationLoaded('activities') ? $this->activities : collect();
-        $this->setRelation('activities', $activities->push($activity)->sortBy('started_at')->values());
+        $blocks = $this->relationLoaded('suggestionBlocks') ? $this->suggestionBlocks : collect();
+        $this->setRelation('suggestionBlocks', $blocks->push($block)->sortBy('started_at')->values());
 
-        $this->user_id ??= $activity->user_id;
-        $this->is_internal ??= $activity->is_internal;
-        $this->customer_id ??= $activity->customer_id;
-        $this->budget_id ??= $activity->budget_id;
+        $this->user_id ??= $block->user_id;
+        $this->is_internal ??= $block->is_internal;
+        $this->customer_id ??= $block->customer_id;
+        $this->budget_id ??= $block->budget_id;
 
-        $this->ticket_id ??= $activity->ticket_id;
-        $this->ticket_number ??= $activity->ticket_number;
-        $this->ticket_type ??= $activity->ticket_type;
+        $this->ticket_id ??= $block->ticket_id;
+        $this->ticket_number ??= $block->ticket_number;
+        $this->ticket_type ??= $block->ticket_type;
     }
 
     /**
-     * Overlapping activities are counted once, so their intervals are merged before summing.
+     * Overlapping blocks are counted once, so their intervals are merged before summing.
      */
     public function minutesSpent(): int
     {
         $seconds = 0;
         $coveredUntil = null;
 
-        foreach ($this->activities->sortBy('started_at') as $activity) {
-            $start = $coveredUntil?->max($activity->started_at) ?? $activity->started_at;
+        foreach ($this->suggestionBlocks->sortBy('started_at') as $block) {
+            $start = $coveredUntil?->max($block->started_at) ?? $block->started_at;
 
-            if ($activity->ended_at->greaterThan($start)) {
-                $seconds += $start->diffInSeconds($activity->ended_at);
-                $coveredUntil = $activity->ended_at;
+            if ($block->ended_at->greaterThan($start)) {
+                $seconds += $start->diffInSeconds($block->ended_at);
+                $coveredUntil = $block->ended_at;
             }
         }
 
@@ -121,11 +121,11 @@ class EntrySuggestion extends Model
     }
 
     /**
-     * @return HasMany<Activity, $this>
+     * @return HasMany<SuggestionBlock, $this>
      */
-    public function activities(): HasMany
+    public function suggestionBlocks(): HasMany
     {
-        return $this->hasMany(Activity::class);
+        return $this->hasMany(SuggestionBlock::class);
     }
 
     /**

@@ -1,10 +1,10 @@
 <?php
 
-use App\Models\Activity;
 use App\Models\Budget;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
+use App\Models\SuggestionBlock;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,7 +26,7 @@ it('returns a collection response', function () {
         'budget_id' => $budget->id,
     ]
     );
-    Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
+    SuggestionBlock::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
 
     $this->getJson('entry-suggestions')
         ->assertSuccessful()
@@ -42,7 +42,7 @@ it('returns a collection response', function () {
         ]);
 });
 
-it('returns the minutes spent on the activities of a suggestion', function () {
+it('returns the minutes spent on the blocks of a suggestion', function () {
     /** @var User $user */
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
 
@@ -51,7 +51,7 @@ it('returns the minutes spent on the activities of a suggestion', function () {
         'budget_id' => Budget::factory(),
     ]);
 
-    Activity::factory()->create([
+    SuggestionBlock::factory()->create([
         'user_id' => $user->id,
         'entry_suggestion_id' => $entrySuggestion->id,
         'started_at' => '2026-11-02 09:00:00',
@@ -75,13 +75,13 @@ it('returns the meta data of the events of a suggestion', function () {
     /** @var User $user */
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
 
-    $activity = Activity::factory()->create([
+    $block = SuggestionBlock::factory()->create([
         'user_id' => $user->id,
         'entry_suggestion_id' => EntrySuggestion::factory()->create(['user_id' => $user->id])->id,
     ]);
-    $activity->events()->attach(Event::factory()->create(['meta_data' => ['repository' => 'acme/api']]));
+    $block->events()->attach(Event::factory()->create(['meta_data' => ['repository' => 'acme/api']]));
 
-    $this->getJson('entry-suggestions?include=activities.events')
+    $this->getJson('entry-suggestions?include=suggestionBlocks.events')
         ->assertSuccessful()
         ->assertJsonPath('included.1.type', 'events')
         ->assertJsonPath('included.1.attributes.metaData', ['repository' => 'acme/api']);
@@ -94,7 +94,7 @@ it('leaves out a suggestion that has an entry until that entry is deleted', func
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
 
     $entrySuggestion = EntrySuggestion::factory()->create(['user_id' => $user->id]);
-    Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
+    SuggestionBlock::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
     $entry = Entry::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
 
     $this->getJson('entry-suggestions')
@@ -114,7 +114,7 @@ it('includes the ticket of a suggestion as the ticket system last described it',
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
     Ticket::factory()->create(['number' => 'TIC-9', 'external_id' => '10042', 'title' => 'Login fails on Safari', 'url' => 'https://tickets.example/TIC-9', 'opened_at' => '2026-09-01 10:00:00']);
     $entrySuggestion = EntrySuggestion::factory()->create(['user_id' => $user->id, 'ticket_number' => 'TIC-9']);
-    Activity::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
+    SuggestionBlock::factory()->create(['user_id' => $user->id, 'entry_suggestion_id' => $entrySuggestion->id]);
 
     $this->getJson('entry-suggestions?include=ticket')
         ->assertSuccessful()
@@ -131,7 +131,7 @@ it('includes the ticket of a suggestion as the ticket system last described it',
         ]);
 });
 
-it('leaves out a suggestion without activities', function () {
+it('leaves out a suggestion without blocks', function () {
     /** @var User $user */
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
 

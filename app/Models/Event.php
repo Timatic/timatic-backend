@@ -35,6 +35,7 @@ use Illuminate\Support\Collection;
  * @property ?Carbon $updated_at
  * @property ?bool $is_internal
  * @property Collection<int, Activity> $activities
+ * @property Collection<int, SuggestionBlock> $suggestionBlocks
  * @property ?EventType $eventType
  * @property ?Source $source
  * @property ?Budget $budget
@@ -122,6 +123,14 @@ class Event extends Model
     public function activities(): BelongsToMany
     {
         return $this->belongsToMany(Activity::class);
+    }
+
+    /**
+     * @return BelongsToMany<SuggestionBlock, $this>
+     */
+    public function suggestionBlocks(): BelongsToMany
+    {
+        return $this->belongsToMany(SuggestionBlock::class);
     }
 
     /**

@@ -1,11 +1,11 @@
 <?php
 
 use App\Integrations\Tickets\TicketService;
-use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
+use App\Models\SuggestionBlock;
 use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
@@ -144,7 +144,7 @@ it('keeps the booked event of a calendar item that moved', function () {
         'ended_at' => now()->subMinutes(40),
     ]);
     $suggestion = EntrySuggestion::factory()->create(['user_id' => $connection->user_id]);
-    Activity::factory()->create(['user_id' => $connection->user_id, 'entry_suggestion_id' => $suggestion->id])
+    SuggestionBlock::factory()->create(['user_id' => $connection->user_id, 'entry_suggestion_id' => $suggestion->id])
         ->events()->attach($bookedEvent);
     Entry::factory()->create(['user_id' => $connection->user_id, 'entry_suggestion_id' => $suggestion->id]);
     MockClient::global([

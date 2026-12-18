@@ -5,10 +5,15 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 
 /**
- * @mixin \App\Models\Activity
+ * @mixin \App\Models\SuggestionBlock
  */
-class Activity extends JsonApiResource
+class SuggestionBlock extends JsonApiResource
 {
+    public function toType(Request $request): string
+    {
+        return 'suggestionBlocks';
+    }
+
     /**
      * @return array<string, mixed>
      */

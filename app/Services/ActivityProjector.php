@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\DataTransferObjects\PreviousSequenceBooking;
 use App\Models\Activity;
-use App\Models\Entry;
 use App\Models\Event;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -20,21 +19,14 @@ class ActivityProjector
 {
     private const CHAIN_GAP_MINUTES = 15;
 
-    private const SLOT_MINUTES = 5;
-
-    private const MEETING_MARGIN_MINUTES = 30;
-
     /** @var Collection<int, Activity> */
     private Collection $activities;
 
-    /** @var Collection<int, Entry> */
-    private Collection $entries;
+    /** @var Collection<int, Event> */
+    private Collection $plannedEvents;
 
     /** @var Collection<int, PreviousSequenceBooking> */
     private Collection $previousSequenceBookings;
-
-    /** @var Collection<int, Event> */
-    private Collection $plannedEvents;
 
     public function __construct()
     {
@@ -43,21 +35,18 @@ class ActivityProjector
 
     /**
      * @param  Collection<int, Event>  $events
-     * @param  Collection<int, Entry>  $entries
      * @param  Collection<int, PreviousSequenceBooking>  $previousSequenceBookings
      * @return Collection<int, Activity>
      */
-    public function project(Collection $events, Collection $entries, Collection $previousSequenceBookings = new Collection): Collection
+    public function project(Collection $events, Collection $previousSequenceBookings = new Collection): Collection
     {
-        $this->entries = $entries;
-        $this->previousSequenceBookings = $previousSequenceBookings;
-
         $sorted = $events->sort(function (Event $a, Event $b) {
             return ((int) $a->eventType?->weight <=> (int) $b->eventType?->weight)
                 ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
         })->values();
 
         [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
+        $this->previousSequenceBookings = $previousSequenceBookings;
 
         /** @var Collection<int, Event> $unclaimed */
         $unclaimed = collect();
@@ -113,62 +102,7 @@ class ActivityProjector
             }
         }
 
-        $this->fillGapsWithPlannedEvents($observedEvents);
-
-        return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
-    }
-
-    /**
-     * @param  Collection<int, Event>  $observedEvents
-     */
-    private function fillGapsWithPlannedEvents(Collection $observedEvents): void
-    {
-        /** @var Collection<int, Activity> $plannedActivities */
-        $plannedActivities = collect();
-
-        foreach ($this->plannedEvents as $event) {
-            if ($this->isMeasuredByAttendedCall($event, $observedEvents)) {
-                continue;
-            }
-
-            $activity = $this->activityFromEvent($event);
-            $otherPlansOfCustomer = $plannedActivities
-                ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id));
-
-            $plannedActivities->push(...$this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer)));
-        }
-
-        $this->activities->push(...$plannedActivities);
-    }
-
-    /**
-     * @param  Collection<int, Event>  $observedEvents
-     */
-    private function isMeasuredByAttendedCall(Event $plannedEvent, Collection $observedEvents): bool
-    {
-        $meetingCode = $plannedEvent->meta_data['meetingCode'] ?? null;
-
-        return $meetingCode !== null && $observedEvents->contains(fn (Event $event) => $event->external_id === $meetingCode
-            && $event->effectiveStart()->lte($plannedEvent->ended_at->copy()->addMinutes(self::MEETING_MARGIN_MINUTES))
-            && $event->ended_at->gte($plannedEvent->effectiveStart()->copy()->subMinutes(self::MEETING_MARGIN_MINUTES)));
-    }
-
-    /**
-     * Rounding happens last so chaining and overlap work on the real times. A short activity grows
-     * to at least one slot instead of rounding away, even when that overlaps a neighbour.
-     */
-    private function roundToSlots(Activity $activity): void
-    {
-        $start = $activity->started_at->roundMinutes(self::SLOT_MINUTES);
-        $end = $activity->ended_at->roundMinutes(self::SLOT_MINUTES);
-
-        if ($start->diffInMinutes($end) < self::SLOT_MINUTES) {
-            $start = $activity->started_at->floorMinutes(self::SLOT_MINUTES);
-            $end = $activity->ended_at->ceilMinutes(self::SLOT_MINUTES)->max($start->copy()->addMinutes(self::SLOT_MINUTES));
-        }
-
-        $activity->started_at = $start;
-        $activity->ended_at = $end;
+        return $this->activities;
     }
 
     private function createActivity(Event $event): void
@@ -202,23 +136,11 @@ class ActivityProjector
      */
     private function reduceOverlap(Activity $activity): array
     {
-        return $this->subtractClaimedTime(
-            $activity,
-            $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
-            $this->activities->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id)),
-        );
-    }
-
-    /**
-     * @param  Collection<int, Entry>  $entries
-     * @param  Collection<int, Activity>  $activities
-     * @return array<int, Activity>
-     */
-    private function subtractClaimedTime(Activity $activity, Collection $entries, Collection $activities): array
-    {
         $claimed = new PeriodCollection(
-            ...$entries->map(fn (Entry $entry) => $this->period($entry->started_at, $entry->ended_at))->all(),
-            ...$activities->map(fn (Activity $other) => $this->period($other->started_at, $other->ended_at))->all(),
+            ...$this->activities
+                ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id))
+                ->map(fn (Activity $other) => $this->period($other->started_at, $other->ended_at))
+                ->all(),
         );
 
         $activityPeriod = $this->period($activity->started_at, $activity->ended_at);
@@ -363,31 +285,11 @@ class ActivityProjector
             return false;
         }
 
-        $unionStart = $activity->started_at->min($other->started_at);
-        $unionEnd = $activity->ended_at->max($other->ended_at);
-
-        return ! $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
-            && $entry->started_at->lt($unionEnd) && $entry->ended_at->gt($unionStart))
-            && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
+        return $gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
                 && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
-                && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
+                && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart));
     }
 
-    private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
-    {
-        return $budgetId === null || $otherBudgetId === null || $budgetId === $otherBudgetId;
-    }
-
-    private function isOtherCustomer(int|string|null $customerId, int|string|null $otherCustomerId): bool
-    {
-        return (string) $customerId !== (string) $otherCustomerId;
-    }
-
-    /**
-     * An event without a mapping of its own is booked like the last entry on an
-     * earlier occurrence of its sequence, e.g. the previous instance of a recurring
-     * meeting. The event itself stays as it came in; only the activity learns.
-     */
     private function customerId(Event $event): ?string
     {
         return $event->customer_id ?? $this->previousBookingOf($event)?->customerId;
@@ -403,6 +305,17 @@ class ActivityProjector
         return $this->ownTicketNumber($event) ?? $this->ticketNumberOfSurroundingPlan($event);
     }
 
+    private function isInternal(Event $event): ?bool
+    {
+        if ($event->customer_id !== null) {
+            return $event->is_internal;
+        }
+
+        $previousBooking = $this->previousBookingOf($event);
+
+        return $previousBooking === null ? $event->is_internal : $previousBooking->isInternal;
+    }
+
     private function ownTicketNumber(Event $event): ?string
     {
         return $event->ticket_number ?? $this->previousBookingForCustomerOf($event)?->ticketNumber;
@@ -412,12 +325,12 @@ class ActivityProjector
     {
         $customerId = $this->customerId($event);
 
-        if ($customerId === null || $event->eventType?->is_planned === true) {
+        if ($customerId === null) {
             return null;
         }
 
         $plan = $this->plannedEvents->first(fn (Event $plan) => $this->ownTicketNumber($plan) !== null
-            && ! $this->isOtherCustomer($customerId, $this->customerId($plan))
+            && (string) $customerId === (string) $this->customerId($plan)
             && $this->budgetsAreCompatible($this->budgetId($event), $this->budgetId($plan))
             && $this->liesMostlyWithin($event, $plan));
 
@@ -430,17 +343,6 @@ class ActivityProjector
         $secondsWithinPlan = $start->max($plan->effectiveStart())->diffInSeconds($event->ended_at->min($plan->ended_at));
 
         return $secondsWithinPlan > $start->diffInSeconds($event->ended_at) / 2;
-    }
-
-    private function isInternal(Event $event): ?bool
-    {
-        if ($event->customer_id !== null) {
-            return $event->is_internal;
-        }
-
-        $previousBooking = $this->previousBookingOf($event);
-
-        return $previousBooking === null ? $event->is_internal : $previousBooking->isInternal;
     }
 
     private function previousBookingForCustomerOf(Event $event): ?PreviousSequenceBooking
@@ -457,6 +359,16 @@ class ActivityProjector
             ->where('externalId', $event->external_id)
             ->sortByDesc('startedAt')
             ->first();
+    }
+
+    private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
+    {
+        return $budgetId === null || $otherBudgetId === null || $budgetId === $otherBudgetId;
+    }
+
+    private function isOtherCustomer(int|string|null $customerId, int|string|null $otherCustomerId): bool
+    {
+        return (string) $customerId !== (string) $otherCustomerId;
     }
 
     private function period(CarbonInterface $start, CarbonInterface $end): Period

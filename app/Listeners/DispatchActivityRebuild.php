@@ -2,41 +2,19 @@
 
 namespace App\Listeners;
 
-use App\Events\EntryDeleted;
-use App\Events\EntrySaved;
 use App\Events\EventCreated;
 use App\Events\EventDeleted;
-use App\Jobs\RebuildUserDay;
-use Carbon\CarbonInterface;
+use App\Jobs\RebuildActivities;
 
 class DispatchActivityRebuild
 {
-    /**
-     * The delay lets a burst of events collapse into one rebuild that reads them all.
-     */
-    private const int REBUILD_DELAY_SECONDS = 60;
-
-    public function handle(EventCreated|EventDeleted|EntrySaved|EntryDeleted $changed): void
+    public function handle(EventCreated|EventDeleted $changed): void
     {
-        if ($changed instanceof EventCreated || $changed instanceof EventDeleted) {
-            $event = $changed->getEvent();
-            $this->dispatchRebuilds((int) $event->user_id, $event->started_at ?? $event->ended_at->copy()->subMinutes(15), $event->ended_at);
+        $event = $changed->getEvent();
+        $start = $event->started_at ?? $event->ended_at->copy()->subMinutes(15);
 
-            return;
-        }
-
-        $entry = $changed->getEntry();
-        $this->dispatchRebuilds((int) $entry->user_id, $entry->started_at, $entry->ended_at);
-
-        if ($entry->wasChanged(['started_at', 'ended_at'])) {
-            $this->dispatchRebuilds((int) $entry->user_id, $entry->getOriginal('started_at'), $entry->getOriginal('ended_at'));
-        }
-    }
-
-    private function dispatchRebuilds(int $userId, CarbonInterface $start, CarbonInterface $end): void
-    {
-        for ($date = $start->copy()->startOfDay(); $date->lessThanOrEqualTo($end); $date = $date->addDay()) {
-            RebuildUserDay::dispatch($userId, $date->toDateString())->delay(self::REBUILD_DELAY_SECONDS);
+        for ($date = $start->copy()->startOfDay(); $date->lessThanOrEqualTo($event->ended_at); $date = $date->addDay()) {
+            RebuildActivities::dispatch((int) $event->user_id, $date->toDateString())->afterCommit();
         }
     }
 }

@@ -1,10 +1,10 @@
 <?php
 
-use App\Models\Activity;
 use App\Models\Budget;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\EventType;
+use App\Models\SuggestionBlock;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\LoginUser;
@@ -13,7 +13,7 @@ uses(LoginUser::class);
 
 uses(RefreshDatabase::class);
 
-it('includes the name of the event type of the events an activity was built from', function () {
+it('includes the name of the event type of the events a block was built from', function () {
     /** @var User $user */
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
 
@@ -32,17 +32,17 @@ it('includes the name of the event type of the events an activity was built from
         'event_type_id' => $eventType->id,
     ]);
 
-    Activity::factory()->create([
+    SuggestionBlock::factory()->create([
         'user_id' => $user->id,
         'entry_suggestion_id' => $entrySuggestion->id,
     ])->events()->attach($event);
 
-    $this->getJson('entry-suggestions?include=activities.events.eventType')
+    $this->getJson('entry-suggestions?include=suggestionBlocks.events.eventType')
         ->assertSuccessful()
         ->assertJson([
             'included' => [
                 [
-                    'type' => 'activities',
+                    'type' => 'suggestionBlocks',
                 ],
                 [
                     'type' => 'events',
@@ -86,17 +86,17 @@ it('includes the event type names on a single suggestion', function () {
         'event_type_id' => $eventType->id,
     ]);
 
-    Activity::factory()->create([
+    SuggestionBlock::factory()->create([
         'user_id' => $user->id,
         'entry_suggestion_id' => $entrySuggestion->id,
     ])->events()->attach($event);
 
-    $this->getJson("entry-suggestions/{$entrySuggestion->id}?include=activities.events.eventType")
+    $this->getJson("entry-suggestions/{$entrySuggestion->id}?include=suggestionBlocks.events.eventType")
         ->assertSuccessful()
         ->assertJson([
             'included' => [
                 [
-                    'type' => 'activities',
+                    'type' => 'suggestionBlocks',
                 ],
                 [
                     'type' => 'events',

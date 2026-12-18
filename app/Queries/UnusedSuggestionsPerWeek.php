@@ -16,11 +16,11 @@ class UnusedSuggestionsPerWeek
                         customers.name as customer_name,
                         entry_suggestions.user_id,
                         entry_suggestions.ticket_number,
-                        DATE(activities.started_at) as date,
-                        ROUND(TIME_TO_SEC(TIMEDIFF(activities.ended_at, activities.started_at))/60) as duration_in_minutes'
+                        DATE(suggestion_blocks.started_at) as date,
+                        ROUND(TIME_TO_SEC(TIMEDIFF(suggestion_blocks.ended_at, suggestion_blocks.started_at))/60) as duration_in_minutes'
             )
             ->join('customers', 'customers.id', '=', 'entry_suggestions.customer_id')
-            ->join('activities', 'activities.entry_suggestion_id', '=', 'entry_suggestions.id')
+            ->join('suggestion_blocks', 'suggestion_blocks.entry_suggestion_id', '=', 'entry_suggestions.id')
             ->whereBetween('date', [$startOfWeek, $endOfWeek])
             ->whereNull('entry_suggestions.deleted_at')
             // skip all suggestions if there are entries for the same ticket on the same date

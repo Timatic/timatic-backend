@@ -19,16 +19,16 @@ When the user brings up a new idea that falls outside the current task (e.g. a r
 
 ```
 Customer ─▶ Budget ─▶ BudgetVersion ─▶ Period (computed, never stored) ─▶ Entry
-Source ─▶ Event ─▶ Activity ─▶ EntrySuggestion ─▶ Entry
+Source ─▶ Event ─▶ Activity ─▶ SuggestionBlock ─▶ EntrySuggestion ─▶ Entry
 ```
 
 Terms: `docs/GLOSSARY.md`. The rules below are pinned by tests; change a rule, its test and its doc bullet together.
 
 - **Touching `Budget`, `BudgetVersion`, `BudgetType`, `Period`, `BudgetUsageService` or budget mail → read `docs/budgets/` first.**
 - **Touching `Entry`, `EntryPolicy`, corrections, locked dates, minutes spent or time spent totals → read `docs/entries/` first.**
-- **Touching `Event`, `EventType`, `Activity`, `EntrySuggestion`, the projectors, `RebuildUserDay` or tracked domains → read `docs/suggestions/` first.**
+- **Touching `Event`, `EventType`, `Activity`, `SuggestionBlock`, `EntrySuggestion`, the projectors, `RebuildActivities`, `RebuildSuggestions` or tracked domains → read `docs/suggestions/` first.**
 
-**Events are immutable** — they are stored exactly as the source delivered them and never altered afterwards. Activities and suggestions are projections rebuilt from events (`RebuildUserDay`) and may contain anything we derive. Suggestions "learn" from stored entries: an event without a customer, budget or ticket of its own is booked like the entry the user last made on an earlier occurrence of the same sequence (e.g. last week's instance of a recurring meeting). That resolution happens in `ActivityProjector`, before activities are chained, so a learned customer merges with adjacent work for that customer.
+**Events are immutable** — they are stored exactly as the source delivered them and never altered afterwards. Activities are a projection of the events (`RebuildActivities`) and show what was observed; a booking never changes them. Suggestions and their blocks are a projection of the activities, calendar items and entries (`RebuildSuggestions`). Suggestions "learn" from stored entries: an event without a customer, budget or ticket of its own is booked like the entry the user last made on an earlier occurrence of the same sequence (e.g. last week's instance of a recurring meeting). That resolution happens in `ActivityProjector`, before activities are chained, so a learned customer merges with adjacent work for that customer; `PlannedSuggestionBlockProjector` resolves it for calendar items.
 
 ### Integration system
 

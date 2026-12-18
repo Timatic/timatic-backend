@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Integrations\Tickets\TicketService;
-use App\Jobs\RebuildUserDay;
+use App\Jobs\RebuildActivities;
+use App\Jobs\RebuildSuggestions;
 use App\Models\Budget;
 use App\Models\Event;
 use App\Models\User;
@@ -66,7 +67,8 @@ class SeedEntrySuggestionsCommand extends Command
         foreach ($this->lastFiveWorkdays() as $index => $date) {
             $this->replaceEvents($user, $date, $workdays[$index], $budgets);
 
-            RebuildUserDay::dispatchSync((int) $user->id, $date->toDateString());
+            RebuildActivities::dispatchSync((int) $user->id, $date->toDateString());
+            RebuildSuggestions::dispatchSync((int) $user->id, $date->toDateString());
         }
 
         collect($workdays)->flatten(1)->pluck('ticket')->filter()->unique()
