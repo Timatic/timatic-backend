@@ -24,5 +24,5 @@ Observed events are processed in ascending weight, then by start time. Each even
 
 ## Where in the code
 
-- `app/Services/ActivityProjector.php` (chain gap, overlap subtraction), `app/Services/EventAttribution.php` (customer, budget and ticket of an event), `app/Jobs/RebuildActivities.php`, `app/Models/Activity.php`
+- `app/Services/ActivityProjector.php` (chain gap, overlap subtraction, customer, budget and ticket of an event), `app/Jobs/RebuildActivities.php`, `app/Models/Activity.php`
 - Tests: `tests/Unit/Services/ActivityProjectorTest.php`, `tests/Integration/Activity/RebuildActivitiesTest.php`

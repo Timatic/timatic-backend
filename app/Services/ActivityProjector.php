@@ -22,7 +22,11 @@ class ActivityProjector
     /** @var Collection<int, Activity> */
     private Collection $activities;
 
-    private EventAttribution $attribution;
+    /** @var Collection<int, Event> */
+    private Collection $plannedEvents;
+
+    /** @var Collection<int, PreviousSequenceBooking> */
+    private Collection $previousSequenceBookings;
 
     public function __construct()
     {
@@ -41,14 +45,14 @@ class ActivityProjector
                 ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
         })->values();
 
-        [$plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
-        $this->attribution = new EventAttribution($plannedEvents, $previousSequenceBookings);
+        [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
+        $this->previousSequenceBookings = $previousSequenceBookings;
 
         /** @var Collection<int, Event> $unclaimed */
         $unclaimed = collect();
 
         foreach ($observedEvents as $event) {
-            $customerId = $this->attribution->customerId($event);
+            $customerId = $this->customerId($event);
 
             if ($customerId === null) {
                 $this->createActivity($event);
@@ -56,10 +60,10 @@ class ActivityProjector
                 continue;
             }
 
-            if ($this->attribution->ticketNumber($event) === null) {
+            if ($this->ticketNumber($event) === null) {
                 $match = $this->findChainableActivity($event,
                     fn (Activity $a) => $a->customer_id === $customerId
-                        && $this->budgetsAreCompatible($a->budget_id, $this->attribution->budgetId($event))
+                        && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
                 );
 
                 if ($match) {
@@ -73,8 +77,8 @@ class ActivityProjector
 
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
-                    && $a->ticket_number === $this->attribution->ticketNumber($event)
-                    && $this->budgetsAreCompatible($a->budget_id, $this->attribution->budgetId($event))
+                    && $a->ticket_number === $this->ticketNumber($event)
+                    && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
             );
 
             if ($match) {
@@ -85,10 +89,10 @@ class ActivityProjector
         }
 
         foreach ($unclaimed as $event) {
-            $customerId = $this->attribution->customerId($event);
+            $customerId = $this->customerId($event);
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
-                    && $this->budgetsAreCompatible($a->budget_id, $this->attribution->budgetId($event))
+                    && $this->budgetsAreCompatible($a->budget_id, $this->budgetId($event))
             );
 
             if ($match) {
@@ -113,7 +117,7 @@ class ActivityProjector
 
         // Fully covered, the event has no time of its own left, but it still underlines the work of
         // the same customer that covers it.
-        $customerId = $this->attribution->customerId($event);
+        $customerId = $this->customerId($event);
 
         if ($newActivityPartsWithoutOverlap === [] && $customerId !== null) {
             $this->activities
@@ -178,7 +182,7 @@ class ActivityProjector
     {
         $eventStart = $event->effectiveStart();
         $eventEnd = $event->ended_at->copy();
-        $eventCustomerId = $this->attribution->customerId($event);
+        $eventCustomerId = $this->customerId($event);
         $customerActivities = $this->activities
             ->reject(fn (Activity $a) => $this->isOtherCustomer($eventCustomerId, $a->customer_id));
 
@@ -210,14 +214,14 @@ class ActivityProjector
         $activity = new Activity;
         $activity->source_id = $event->source_id;
         $activity->user_id = $event->user_id;
-        $activity->budget_id = $this->attribution->budgetId($event);
+        $activity->budget_id = $this->budgetId($event);
         $activity->ticket_id = $event->ticket_id;
-        $activity->ticket_number = $this->attribution->ticketNumber($event);
+        $activity->ticket_number = $this->ticketNumber($event);
         $activity->ticket_type = $event->ticket_type;
         $activity->title = $event->title;
         $activity->description = $event->description;
-        $activity->customer_id = $this->attribution->customerId($event);
-        $activity->is_internal = $this->attribution->isInternal($event);
+        $activity->customer_id = $this->customerId($event);
+        $activity->is_internal = $this->isInternal($event);
         $activity->started_at = Carbon::instance($event->effectiveStart());
         $activity->ended_at = $event->ended_at;
         $activity->setRelation('events', collect([$event]));
@@ -229,8 +233,8 @@ class ActivityProjector
     {
         $activity->events->push($event);
 
-        if ($activity->ticket_number === $this->attribution->ticketNumber($event)) {
-            $activity->budget_id ??= $this->attribution->budgetId($event);
+        if ($activity->ticket_number === $this->ticketNumber($event)) {
+            $activity->budget_id ??= $this->budgetId($event);
         }
 
         $timeOfEvent = $activity->replicate(except: ['started_at', 'ended_at']);
@@ -284,6 +288,77 @@ class ActivityProjector
         return $gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
                 && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
                 && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart));
+    }
+
+    private function customerId(Event $event): ?string
+    {
+        return $event->customer_id ?? $this->previousBookingOf($event)?->customerId;
+    }
+
+    private function budgetId(Event $event): ?int
+    {
+        return $event->budget_id ?? $this->previousBookingForCustomerOf($event)?->budgetId;
+    }
+
+    private function ticketNumber(Event $event): ?string
+    {
+        return $this->ownTicketNumber($event) ?? $this->ticketNumberOfSurroundingPlan($event);
+    }
+
+    private function isInternal(Event $event): ?bool
+    {
+        if ($event->customer_id !== null) {
+            return $event->is_internal;
+        }
+
+        $previousBooking = $this->previousBookingOf($event);
+
+        return $previousBooking === null ? $event->is_internal : $previousBooking->isInternal;
+    }
+
+    private function ownTicketNumber(Event $event): ?string
+    {
+        return $event->ticket_number ?? $this->previousBookingForCustomerOf($event)?->ticketNumber;
+    }
+
+    private function ticketNumberOfSurroundingPlan(Event $event): ?string
+    {
+        $customerId = $this->customerId($event);
+
+        if ($customerId === null) {
+            return null;
+        }
+
+        $plan = $this->plannedEvents->first(fn (Event $plan) => $this->ownTicketNumber($plan) !== null
+            && (string) $customerId === (string) $this->customerId($plan)
+            && $this->budgetsAreCompatible($this->budgetId($event), $this->budgetId($plan))
+            && $this->liesMostlyWithin($event, $plan));
+
+        return $plan === null ? null : $this->ownTicketNumber($plan);
+    }
+
+    private function liesMostlyWithin(Event $event, Event $plan): bool
+    {
+        $start = $event->effectiveStart();
+        $secondsWithinPlan = $start->max($plan->effectiveStart())->diffInSeconds($event->ended_at->min($plan->ended_at));
+
+        return $secondsWithinPlan > $start->diffInSeconds($event->ended_at) / 2;
+    }
+
+    private function previousBookingForCustomerOf(Event $event): ?PreviousSequenceBooking
+    {
+        $previousBooking = $this->previousBookingOf($event);
+
+        return $previousBooking?->customerId === $this->customerId($event) ? $previousBooking : null;
+    }
+
+    private function previousBookingOf(Event $event): ?PreviousSequenceBooking
+    {
+        return $this->previousSequenceBookings
+            ->where('sourceId', $event->source_id)
+            ->where('externalId', $event->external_id)
+            ->sortByDesc('startedAt')
+            ->first();
     }
 
     private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool

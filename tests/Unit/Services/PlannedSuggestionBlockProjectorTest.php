@@ -1,10 +1,10 @@
 <?php
 
+use App\DataTransferObjects\PreviousSequenceBooking;
 use App\Models\Entry;
 use App\Models\Event;
 use App\Models\EventType;
 use App\Services\ActivityProjector;
-use App\Services\EventAttribution;
 use App\Services\PlannedSuggestionBlockProjector;
 use Carbon\Carbon;
 
@@ -42,7 +42,6 @@ test('planned work only fills the gaps observed work of any customer leaves', fu
         collect([$ownCustomer, $otherCustomer]),
         (new ActivityProjector)->project(collect([$planned, $ownCustomer, $otherCustomer])),
         collect(),
-        new EventAttribution(collect([$planned]), collect()),
     );
 
     $periods = $blocks
@@ -73,7 +72,6 @@ test('planned work does not get time that is booked for another customer', funct
         collect(),
         collect(),
         collect([$entry]),
-        new EventAttribution(collect([$planned]), collect()),
     );
 
     expect($blocks)->toHaveCount(1)
@@ -105,7 +103,6 @@ test('planned work next to observed work of the same customer does not extend it
         collect([$observed]),
         $activities,
         collect(),
-        new EventAttribution(collect([$planned]), collect()),
     );
 
     expect($activities)->toHaveCount(1)
@@ -150,7 +147,6 @@ test('a planned meeting claims no time once its call was attended', function () 
         collect([$call]),
         (new ActivityProjector)->project(collect([$call, $attended, $laterWithSameCode])),
         collect(),
-        new EventAttribution(collect([$attended, $laterWithSameCode]), collect()),
     );
 
     expect($blocks)->toHaveCount(1)
@@ -180,8 +176,43 @@ test('5 minutes or less left of a plan by observed work is not proposed', functi
         collect([$observed]),
         (new ActivityProjector)->project(collect([$observed, $planned])),
         collect(),
-        new EventAttribution(collect([$planned]), collect()),
     );
 
     expect($blocks)->toBeEmpty();
+});
+
+test('a plan with a customer of its own ignores a previous sequence entry of another customer', function () {
+    $planned = new Event([
+        'user_id' => 1,
+        'source_id' => 'calendar',
+        'external_id' => 'weekly-sync',
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 10:00'),
+        'ended_at' => Carbon::parse('2026-07-16 11:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+    $bookingOfOtherCustomer = new PreviousSequenceBooking(
+        sourceId: 'calendar',
+        externalId: 'weekly-sync',
+        customerId: 'customerY',
+        budgetId: 7,
+        ticketNumber: 'TIC-1',
+        isInternal: true,
+        startedAt: Carbon::parse('2026-07-09 10:00'),
+    );
+
+    $blocks = (new PlannedSuggestionBlockProjector)->project(
+        collect([$planned]),
+        collect(),
+        collect(),
+        collect(),
+        collect([$bookingOfOtherCustomer]),
+    );
+
+    expect($blocks->sole()->only(['customer_id', 'budget_id', 'ticket_number']))->toBe([
+        'customer_id' => 'customerX',
+        'budget_id' => null,
+        'ticket_number' => null,
+    ]);
 });

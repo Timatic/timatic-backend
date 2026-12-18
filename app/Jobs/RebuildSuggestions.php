@@ -8,7 +8,6 @@ use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\SuggestionBlock;
 use App\Queries\PreviousBookingsOfSequences;
-use App\Services\EventAttribution;
 use App\Services\PlannedSuggestionBlockProjector;
 use App\Services\SuggestionBlockProjector;
 use App\Services\SuggestionProjector;
@@ -70,9 +69,8 @@ class RebuildSuggestions implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ->where('date', $day->toDateString())
             ->get();
 
-        $attribution = new EventAttribution($plannedEvents, PreviousBookingsOfSequences::bookings($this->userId, $plannedEvents));
         $blocks = $blockProjector->project($activities, $entries)
-            ->concat($plannedBlockProjector->project($plannedEvents, $observedEvents, $activities, $entries, $attribution));
+            ->concat($plannedBlockProjector->project($plannedEvents, $observedEvents, $activities, $entries, PreviousBookingsOfSequences::bookings($this->userId, $plannedEvents)));
         $suggestions = $suggestionProjector->project($blocks, $dismissedSuggestions, $day);
 
         $db->transaction(function () use ($suggestions, $day) {

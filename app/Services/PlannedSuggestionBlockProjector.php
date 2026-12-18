@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\PreviousSequenceBooking;
 use App\Models\Activity;
 use App\Models\Entry;
 use App\Models\Event;
@@ -18,9 +19,10 @@ class PlannedSuggestionBlockProjector
      * @param  Collection<int, Event>  $observedEvents
      * @param  Collection<int, Activity>  $activities
      * @param  Collection<int, Entry>  $entries
+     * @param  Collection<int, PreviousSequenceBooking>  $previousSequenceBookings
      * @return Collection<int, SuggestionBlock>
      */
-    public function project(Collection $plannedEvents, Collection $observedEvents, Collection $activities, Collection $entries, EventAttribution $attribution): Collection
+    public function project(Collection $plannedEvents, Collection $observedEvents, Collection $activities, Collection $entries, Collection $previousSequenceBookings = new Collection): Collection
     {
         /** @var Collection<int, SuggestionBlock> $blocks */
         $blocks = new Collection;
@@ -32,7 +34,7 @@ class PlannedSuggestionBlockProjector
                 ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp());
 
         foreach ($unattendedPlans as $plan) {
-            $block = $this->blockOf($plan, $attribution);
+            $block = $this->blockOf($plan, $this->previousBookingOf($plan, $previousSequenceBookings));
             $otherPlansOfCustomer = $blocks->filter(fn (SuggestionBlock $other) => (string) $other->customer_id === (string) $block->customer_id);
 
             $blocks->push(...$block->cutAround($observedAndBookedTime->concat($otherPlansOfCustomer)));
@@ -53,23 +55,37 @@ class PlannedSuggestionBlockProjector
             && $event->ended_at->gte($plan->effectiveStart()->copy()->subMinutes(self::MEETING_MARGIN_MINUTES)));
     }
 
-    private function blockOf(Event $plan, EventAttribution $attribution): SuggestionBlock
+    private function blockOf(Event $plan, ?PreviousSequenceBooking $previousBooking): SuggestionBlock
     {
         $block = new SuggestionBlock;
         $block->source_id = $plan->source_id;
         $block->user_id = $plan->user_id;
-        $block->customer_id = $attribution->customerId($plan);
-        $block->budget_id = $attribution->budgetId($plan);
+        $block->customer_id = $plan->customer_id ?? $previousBooking?->customerId;
+        $block->budget_id = $plan->budget_id ?? $previousBooking?->budgetId;
         $block->ticket_id = $plan->ticket_id;
-        $block->ticket_number = $attribution->ticketNumber($plan);
+        $block->ticket_number = $plan->ticket_number ?? $previousBooking?->ticketNumber;
         $block->ticket_type = $plan->ticket_type;
         $block->title = $plan->title;
         $block->description = $plan->description;
-        $block->is_internal = $attribution->isInternal($plan);
+        $block->is_internal = $plan->customer_id === null && $previousBooking !== null ? $previousBooking->isInternal : $plan->is_internal;
         $block->started_at = Carbon::instance($plan->effectiveStart());
         $block->ended_at = $plan->ended_at->copy();
         $block->setRelation('events', new Collection([$plan]));
 
         return $block;
+    }
+
+    /**
+     * @param  Collection<int, PreviousSequenceBooking>  $previousSequenceBookings
+     */
+    private function previousBookingOf(Event $plan, Collection $previousSequenceBookings): ?PreviousSequenceBooking
+    {
+        $latestBooking = $previousSequenceBookings
+            ->where('sourceId', $plan->source_id)
+            ->where('externalId', $plan->external_id)
+            ->sortByDesc('startedAt')
+            ->first();
+
+        return in_array($plan->customer_id, [null, $latestBooking?->customerId], true) ? $latestBooking : null;
     }
 }
