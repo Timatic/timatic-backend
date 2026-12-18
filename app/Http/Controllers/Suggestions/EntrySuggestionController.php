@@ -34,7 +34,7 @@ class EntrySuggestionController extends Controller implements HasMiddleware
 
     public function index(EntrySuggestionCollectionRequest $request): AnonymousResourceCollection
     {
-        $query = EntrySuggestion::query()->with('activities')->has('activities')->whereDoesntHave('entry');
+        $query = EntrySuggestion::query()->with('suggestionBlocks')->has('suggestionBlocks')->whereDoesntHave('entry');
 
         /** @var Authenticatable $user */
         $user = $request->user();
@@ -48,10 +48,10 @@ class EntrySuggestionController extends Controller implements HasMiddleware
                 AllowedFilter::callback('date', DateFilterCallback::make('date')),
             ])
             ->allowedIncludes([
-                AllowedInclude::custom('activities', new IncludedRelationship),
-                AllowedInclude::custom('activities.events', new IncludedRelationship),
-                AllowedInclude::custom('activities.events.source', new IncludedRelationship),
-                AllowedInclude::custom('activities.events.eventType', new IncludedRelationship),
+                AllowedInclude::custom('suggestionBlocks', new IncludedRelationship),
+                AllowedInclude::custom('suggestionBlocks.events', new IncludedRelationship),
+                AllowedInclude::custom('suggestionBlocks.events.source', new IncludedRelationship),
+                AllowedInclude::custom('suggestionBlocks.events.eventType', new IncludedRelationship),
                 AllowedInclude::custom('ticket', new IncludedRelationship),
             ])
             ->jsonPaginate();
@@ -61,7 +61,7 @@ class EntrySuggestionController extends Controller implements HasMiddleware
 
     public function show(EntrySuggestion $entrySuggestion): EntrySuggestionResource
     {
-        $entrySuggestion->load(['activities.events.source', 'activities.events.eventType']);
+        $entrySuggestion->load(['suggestionBlocks.events.source', 'suggestionBlocks.events.eventType']);
 
         return new EntrySuggestionResource($entrySuggestion);
     }

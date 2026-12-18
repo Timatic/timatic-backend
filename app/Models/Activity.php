@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Collection;
 
@@ -27,11 +26,9 @@ use Illuminate\Support\Collection;
  * @property Carbon $started_at
  * @property Carbon $ended_at
  * @property ?bool $is_internal
- * @property ?int $entry_suggestion_id
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property Collection<int, Event> $events
- * @property ?EntrySuggestion $entrySuggestion
  */
 class Activity extends Model
 {
@@ -82,13 +79,5 @@ class Activity extends Model
     public function events(): BelongsToMany
     {
         return $this->belongsToMany(Event::class);
-    }
-
-    /**
-     * @return BelongsTo<EntrySuggestion, $this>
-     */
-    public function entrySuggestion(): BelongsTo
-    {
-        return $this->belongsTo(EntrySuggestion::class);
     }
 }

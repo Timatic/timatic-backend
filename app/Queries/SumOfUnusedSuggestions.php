@@ -12,11 +12,11 @@ class SumOfUnusedSuggestions
         return DB::query()
             ->select(
                 DB::raw('
-                SUM(TIME_TO_SEC(TIMEDIFF(activities.ended_at, activities.started_at)))/60/60 AS unused_suggestions
+                SUM(TIME_TO_SEC(TIMEDIFF(suggestion_blocks.ended_at, suggestion_blocks.started_at)))/60/60 AS unused_suggestions
                 ')
             )
             ->from('entry_suggestions')
-            ->join('activities', 'activities.entry_suggestion_id', '=', 'entry_suggestions.id')
+            ->join('suggestion_blocks', 'suggestion_blocks.entry_suggestion_id', '=', 'entry_suggestions.id')
             ->whereNotNull('deleted_at');
     }
 }

@@ -4,6 +4,7 @@ use App\Models\Activity;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
+use App\Models\SuggestionBlock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 
@@ -27,6 +28,16 @@ it('deletes activities that are older than the retention period', function () {
 
     expect(Activity::whereKey($recent->id)->exists())->toBeTrue()
         ->and(Activity::whereKey($expired->id)->exists())->toBeFalse();
+});
+
+it('deletes suggestion blocks that are older than the retention period', function () {
+    $recent = SuggestionBlock::factory()->create(['created_at' => now()->subDays(29)]);
+    $expired = SuggestionBlock::factory()->create(['created_at' => now()->subDays(31)]);
+
+    $this->artisan('model:prune', ['--model' => [SuggestionBlock::class]])->assertSuccessful();
+
+    expect(SuggestionBlock::whereKey($recent->id)->exists())->toBeTrue()
+        ->and(SuggestionBlock::whereKey($expired->id)->exists())->toBeFalse();
 });
 
 it('deletes suggestions older than the retention period unless they were booked', function () {

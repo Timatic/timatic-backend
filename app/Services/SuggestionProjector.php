@@ -2,46 +2,46 @@
 
 namespace App\Services;
 
-use App\Models\Activity;
 use App\Models\EntrySuggestion;
+use App\Models\SuggestionBlock;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 class SuggestionProjector
 {
     /**
-     * @param  Collection<int, Activity>  $activities
+     * @param  Collection<int, SuggestionBlock>  $blocks
      * @param  Collection<int, EntrySuggestion>  $dismissedSuggestions
      * @return Collection<int, EntrySuggestion>
      */
-    public function project(Collection $activities, Collection $dismissedSuggestions, CarbonInterface $date): Collection
+    public function project(Collection $blocks, Collection $dismissedSuggestions, CarbonInterface $date): Collection
     {
-        return $this->buildSuggestions($activities, $date)
+        return $this->buildSuggestions($blocks, $date)
             ->reject(fn (EntrySuggestion $suggestion) => $this->isDismissed($suggestion, $dismissedSuggestions))
             ->values();
     }
 
     /**
-     * @param  Collection<int, Activity>  $activities
+     * @param  Collection<int, SuggestionBlock>  $blocks
      * @return Collection<int, EntrySuggestion>
      */
-    private function buildSuggestions(Collection $activities, CarbonInterface $date): Collection
+    private function buildSuggestions(Collection $blocks, CarbonInterface $date): Collection
     {
-        [$customerActivities, $customerlessActivities] = $activities
-            ->partition(fn (Activity $activity) => $activity->customer_id !== null)
+        [$customerBlocks, $customerlessBlocks] = $blocks
+            ->partition(fn (SuggestionBlock $block) => $block->customer_id !== null)
             ->all();
 
-        $customerlessSuggestions = $customerlessActivities->map(fn (Activity $activity) => $this->suggestionStartingWith($activity, $date));
+        $customerlessSuggestions = $customerlessBlocks->map(fn (SuggestionBlock $block) => $this->suggestionStartingWith($block, $date));
 
-        $customerSuggestions = $customerActivities
+        $customerSuggestions = $customerBlocks
             ->groupBy('customer_id')
-            ->flatMap(fn (Collection $activitiesOfCustomer) => $this->chainIntoSuggestions($activitiesOfCustomer, $date));
+            ->flatMap(fn (Collection $blocksOfCustomer) => $this->chainIntoSuggestions($blocksOfCustomer, $date));
 
         return $this->mergeSuggestionsSharingAnEvent($customerlessSuggestions)->concat($customerSuggestions);
     }
 
     /**
-     * An event split into several activities (e.g. carved up by overlapping
+     * An event split into several blocks (e.g. carved up by overlapping
      * work) must still end up in a single suggestion.
      *
      * @param  Collection<int, EntrySuggestion>  $suggestions
@@ -50,10 +50,10 @@ class SuggestionProjector
     private function mergeSuggestionsSharingAnEvent(Collection $suggestions): Collection
     {
         return $suggestions->reduce(function (Collection $mergedSuggestions, EntrySuggestion $suggestion) {
-            $eventIds = $suggestion->activities->flatMap->events->pluck('id');
+            $eventIds = $suggestion->suggestionBlocks->flatMap->events->pluck('id');
 
             $suggestionSharingAnEvent = $mergedSuggestions->first(
-                fn (EntrySuggestion $mergedSuggestion) => $mergedSuggestion->activities
+                fn (EntrySuggestion $mergedSuggestion) => $mergedSuggestion->suggestionBlocks
                     ->flatMap->events
                     ->pluck('id')
                     ->intersect($eventIds)
@@ -63,7 +63,7 @@ class SuggestionProjector
             if ($suggestionSharingAnEvent === null) {
                 $mergedSuggestions->push($suggestion);
             } else {
-                $suggestion->activities->each(fn (Activity $activity) => $suggestionSharingAnEvent->addActivity($activity));
+                $suggestion->suggestionBlocks->each(fn (SuggestionBlock $block) => $suggestionSharingAnEvent->addBlock($block));
             }
 
             return $mergedSuggestions;
@@ -71,40 +71,40 @@ class SuggestionProjector
     }
 
     /**
-     * @param  Collection<int, Activity>  $activities
+     * @param  Collection<int, SuggestionBlock>  $blocks
      * @return Collection<int, EntrySuggestion>
      */
-    private function chainIntoSuggestions(Collection $activities, CarbonInterface $date): Collection
+    private function chainIntoSuggestions(Collection $blocks, CarbonInterface $date): Collection
     {
         $suggestions = collect();
 
-        foreach ($activities->sortBy('started_at') as $activity) {
-            $suggestion = $suggestions->first(fn (EntrySuggestion $suggestion) => $this->canChainOnto($activity, $suggestion));
+        foreach ($blocks->sortBy('started_at') as $block) {
+            $suggestion = $suggestions->first(fn (EntrySuggestion $suggestion) => $this->canChainOnto($block, $suggestion));
 
             if ($suggestion === null) {
-                $suggestions->push($this->suggestionStartingWith($activity, $date));
+                $suggestions->push($this->suggestionStartingWith($block, $date));
             } else {
-                $suggestion->addActivity($activity);
+                $suggestion->addBlock($block);
             }
         }
 
         return $suggestions;
     }
 
-    private function suggestionStartingWith(Activity $activity, CarbonInterface $date): EntrySuggestion
+    private function suggestionStartingWith(SuggestionBlock $block, CarbonInterface $date): EntrySuggestion
     {
         $suggestion = new EntrySuggestion;
         $suggestion->date = $date->toDateString();
-        $suggestion->addActivity($activity);
+        $suggestion->addBlock($block);
 
         return $suggestion;
     }
 
-    private function canChainOnto(Activity $activity, EntrySuggestion $suggestion): bool
+    private function canChainOnto(SuggestionBlock $block, EntrySuggestion $suggestion): bool
     {
-        return $suggestion->ticket_number === $activity->ticket_number
-            && $this->compatible($suggestion->budget_id, $activity->budget_id)
-            && $this->compatible($suggestion->is_internal, $activity->is_internal);
+        return $suggestion->ticket_number === $block->ticket_number
+            && $this->compatible($suggestion->budget_id, $block->budget_id)
+            && $this->compatible($suggestion->is_internal, $block->is_internal);
     }
 
     /**

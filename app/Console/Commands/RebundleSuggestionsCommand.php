@@ -2,7 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Jobs\RebuildUserDay;
+use App\Jobs\RebuildActivities;
+use App\Jobs\RebuildSuggestions;
 use App\Models\Event;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -32,7 +33,8 @@ class RebundleSuggestionsCommand extends Command
 
         foreach ($userIds as $userId) {
             for ($date = $from->copy(); $date->lte($to); $date->addDay()) {
-                RebuildUserDay::dispatchSync((int) $userId, $date->toDateString());
+                RebuildActivities::dispatchSync((int) $userId, $date->toDateString());
+                RebuildSuggestions::dispatchSync((int) $userId, $date->toDateString());
                 $count++;
             }
         }

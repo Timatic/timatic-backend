@@ -1,6 +1,8 @@
 <?php
 
-use App\Jobs\RebuildUserDay;
+use App\Events\ActivitiesRebuilt;
+use App\Jobs\RebuildActivities;
+use App\Jobs\RebuildSuggestions;
 use App\Models\Entry;
 use App\Models\Event;
 use App\Models\User;
@@ -10,7 +12,7 @@ use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
-test('creating an event dispatches a delayed rebuild for its day', function () {
+test('creating an event dispatches a rebuild of the activities of its day', function () {
     Queue::fake();
     $user = User::factory()->create();
 
@@ -20,8 +22,8 @@ test('creating an event dispatches a delayed rebuild for its day', function () {
         'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
     ]);
 
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->userId === $user->id && $job->date === '2026-07-16' && $job->delay === 60);
-    Queue::assertPushed(RebuildUserDay::class, 1);
+    Queue::assertPushed(RebuildActivities::class, fn (RebuildActivities $job) => $job->userId === $user->id && $job->date === '2026-07-16' && $job->delay === null);
+    Queue::assertPushed(RebuildActivities::class, 1);
 });
 
 test('an event spanning midnight dispatches a rebuild for both days', function () {
@@ -34,12 +36,12 @@ test('an event spanning midnight dispatches a rebuild for both days', function (
         'ended_at' => Carbon::parse('2026-07-17 00:30', 'Europe/Amsterdam'),
     ]);
 
-    Queue::assertPushed(RebuildUserDay::class, 2);
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-16');
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-17');
+    Queue::assertPushed(RebuildActivities::class, 2);
+    Queue::assertPushed(RebuildActivities::class, fn (RebuildActivities $job) => $job->date === '2026-07-16');
+    Queue::assertPushed(RebuildActivities::class, fn (RebuildActivities $job) => $job->date === '2026-07-17');
 });
 
-test('saving an entry dispatches a rebuild for its day', function () {
+test('saving an entry dispatches a delayed rebuild of the suggestions of its day', function () {
     Queue::fake();
     $user = User::factory()->create();
 
@@ -49,7 +51,7 @@ test('saving an entry dispatches a rebuild for its day', function () {
         'ended_at' => Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam'),
     ]);
 
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->userId === $user->id && $job->date === '2026-07-16');
+    Queue::assertPushed(RebuildSuggestions::class, fn (RebuildSuggestions $job) => $job->userId === $user->id && $job->date === '2026-07-16' && $job->delay === 60);
 });
 
 test('moving an entry to another day dispatches a rebuild for both days', function () {
@@ -64,9 +66,9 @@ test('moving an entry to another day dispatches a rebuild for both days', functi
         'ended_at' => Carbon::parse('2026-07-17 10:00', 'Europe/Amsterdam'),
     ]);
 
-    Queue::assertPushed(RebuildUserDay::class, 2);
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-16');
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-17');
+    Queue::assertPushed(RebuildSuggestions::class, 2);
+    Queue::assertPushed(RebuildSuggestions::class, fn (RebuildSuggestions $job) => $job->date === '2026-07-16');
+    Queue::assertPushed(RebuildSuggestions::class, fn (RebuildSuggestions $job) => $job->date === '2026-07-17');
 });
 
 test('deleting an entry dispatches a rebuild for its day', function () {
@@ -78,7 +80,7 @@ test('deleting an entry dispatches a rebuild for its day', function () {
 
     $entry->delete();
 
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-16');
+    Queue::assertPushed(RebuildSuggestions::class, fn (RebuildSuggestions $job) => $job->date === '2026-07-16');
 });
 
 test('deleting an event dispatches a rebuild for its day', function () {
@@ -90,5 +92,13 @@ test('deleting an event dispatches a rebuild for its day', function () {
 
     $event->delete();
 
-    Queue::assertPushed(RebuildUserDay::class, fn (RebuildUserDay $job) => $job->date === '2026-07-16');
+    Queue::assertPushed(RebuildActivities::class, fn (RebuildActivities $job) => $job->date === '2026-07-16');
+});
+
+test('rebuilt activities dispatch a delayed rebuild of the suggestions of that day', function () {
+    Queue::fake();
+
+    ActivitiesRebuilt::dispatch(7, '2026-07-16');
+
+    Queue::assertPushed(RebuildSuggestions::class, fn (RebuildSuggestions $job) => $job->userId === 7 && $job->date === '2026-07-16' && $job->delay === 60);
 });

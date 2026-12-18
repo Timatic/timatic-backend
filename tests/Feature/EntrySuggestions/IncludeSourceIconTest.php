@@ -1,10 +1,10 @@
 <?php
 
-use App\Models\Activity;
 use App\Models\Budget;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\Source;
+use App\Models\SuggestionBlock;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\LoginUser;
@@ -13,7 +13,7 @@ uses(LoginUser::class);
 
 uses(RefreshDatabase::class);
 
-it('includes the icon of the source an activity was built from', function () {
+it('includes the icon of the source a block was built from', function () {
     /** @var User $user */
     $user = $this->loginUser(permissions: ['entry-suggestions.read']);
 
@@ -24,15 +24,15 @@ it('includes the icon of the source an activity was built from', function () {
         'budget_id' => Budget::factory(),
     ]);
 
-    $activity = Activity::factory()->create([
+    $block = SuggestionBlock::factory()->create([
         'user_id' => $user->id,
         'entry_suggestion_id' => $entrySuggestion->id,
         'source_id' => $source->id,
     ]);
 
-    $activity->events()->attach(Event::factory()->createQuietly(['user_id' => $user->id, 'source_id' => $source->id]));
+    $block->events()->attach(Event::factory()->createQuietly(['user_id' => $user->id, 'source_id' => $source->id]));
 
-    $response = $this->getJson('entry-suggestions?include=activities.events.source')->assertSuccessful();
+    $response = $this->getJson('entry-suggestions?include=suggestionBlocks.events.source')->assertSuccessful();
 
     $includedSource = collect($response->json('included'))->firstWhere('type', 'sources');
 

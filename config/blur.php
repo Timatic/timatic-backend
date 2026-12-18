@@ -26,6 +26,13 @@ return [
             ],
         ],
 
+        'suggestion_blocks' => [
+            'columns' => [
+                'title' => 'faker:sentence',
+                'description' => 'faker:paragraph',
+            ],
+        ],
+
         'entries' => [
             'columns' => [
                 'ticket_title' => 'faker:sentence',

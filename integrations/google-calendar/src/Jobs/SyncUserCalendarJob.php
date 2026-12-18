@@ -60,7 +60,7 @@ class SyncUserCalendarJob implements ShouldQueue
             ->where('source_id', ServiceProvider::SOURCE_ID)
             ->where('user_id', $connection->user_id)
             ->whereIn('meta_data->googleEventId', $calendarEvents->pluck('googleEventId'))
-            ->whereDoesntHave('activities.entrySuggestion.entry')
+            ->whereDoesntHave('suggestionBlocks.entrySuggestion.entry')
             ->get();
 
         foreach ($calendarEvents as $calendarEvent) {
