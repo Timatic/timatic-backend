@@ -86,6 +86,6 @@ class PlannedSuggestionBlockProjector
             ->sortByDesc('startedAt')
             ->first();
 
-        return in_array($plan->customer_id, [null, $latestBooking?->customerId], true) ? $latestBooking : null;
+        return $plan->customer_id === null || $plan->customer_id === $latestBooking?->customerId ? $latestBooking : null;
     }
 }

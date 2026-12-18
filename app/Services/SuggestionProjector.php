@@ -103,15 +103,15 @@ class SuggestionProjector
     private function canChainOnto(SuggestionBlock $block, EntrySuggestion $suggestion): bool
     {
         return $suggestion->ticket_number === $block->ticket_number
-            && $this->compatible($suggestion->budget_id, $block->budget_id)
-            && $this->compatible($suggestion->is_internal, $block->is_internal);
+            && $this->areCompatible($suggestion->budget_id, $block->budget_id)
+            && $this->areCompatible($suggestion->is_internal, $block->is_internal);
     }
 
     /**
      * Two values are compatible for chaining when either is unset, or when
      * both are set and equal.
      */
-    private function compatible(int|bool|null $a, int|bool|null $b): bool
+    private function areCompatible(int|bool|null $a, int|bool|null $b): bool
     {
         return $a === null || $b === null || $a === $b;
     }
