@@ -52,6 +52,7 @@ test('saving an entry dispatches a delayed rebuild of the suggestions of its day
     ]);
 
     Queue::assertPushed(RebuildSuggestions::class, fn (RebuildSuggestions $job) => $job->userId === $user->id && $job->date === '2026-07-16' && $job->delay === 60);
+    Queue::assertNotPushed(RebuildActivities::class);
 });
 
 test('moving an entry to another day dispatches a rebuild for both days', function () {
