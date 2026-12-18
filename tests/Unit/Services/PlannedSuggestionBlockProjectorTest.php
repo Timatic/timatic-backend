@@ -157,13 +157,13 @@ test('a planned meeting claims no time once its call was attended', function () 
         ->and($blocks[0]->events->all())->toBe([$laterWithSameCode]);
 });
 
-test('less than 5 minutes left of a plan by observed work is not proposed', function () {
+test('5 minutes or less left of a plan by observed work is not proposed', function () {
     $observed = new Event([
         'user_id' => 1,
         'customer_id' => 'customerY',
         'event_type_id' => 'browser_focus',
-        'started_at' => Carbon::parse('2026-07-16 10:02'),
-        'ended_at' => Carbon::parse('2026-07-16 10:58'),
+        'started_at' => Carbon::parse('2026-07-16 10:05'),
+        'ended_at' => Carbon::parse('2026-07-16 10:55'),
     ]);
     $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
     $planned = new Event([

@@ -92,7 +92,7 @@ class SuggestionBlock extends Model
 
         return (new Collection($unclaimedPeriods))
             ->map(fn (Period $unclaimed) => $this->partWithin($unclaimed))
-            ->filter(fn (?SuggestionBlock $part) => $part !== null && $part->started_at->diffInMinutes($part->ended_at) >= self::SLOT_MINUTES)
+            ->filter(fn (?SuggestionBlock $part) => $part !== null && $part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES)
             ->values();
     }
 

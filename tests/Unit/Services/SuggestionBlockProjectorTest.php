@@ -289,14 +289,14 @@ test('an entry settles the time of the events it was booked on, whatever its cus
         ->and($blocks[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:00'));
 });
 
-test('less than 5 minutes left of an activity by a booked entry is not proposed', function () {
+test('5 minutes or less left of an activity by a booked entry is not proposed', function () {
     $event = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
-        'started_at' => Carbon::parse('2026-07-16 09:03'),
-        'ended_at' => Carbon::parse('2026-07-16 10:02'),
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
     ]);
     $event->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:05'), 'ended_at' => Carbon::parse('2026-07-16 10:00')]);
