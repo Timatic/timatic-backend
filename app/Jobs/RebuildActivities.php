@@ -30,21 +30,22 @@ class RebuildActivities implements ShouldBeUniqueUntilProcessing, ShouldQueue
     public function handle(ActivityProjector $activityProjector, DatabaseManager $db): void
     {
         $day = Carbon::parse($this->date, config('timatic.preferred_timezone'))->startOfDay();
+        $nextDay = $day->copy()->addDay();
 
         $events = Event::query()
             ->with('eventType')
             ->where('user_id', $this->userId)
             ->where('ended_at', '>=', $day)
-            ->where('ended_at', '<', $day->copy()->addDay())
+            ->where('ended_at', '<', $nextDay)
             ->get();
 
         $activities = $activityProjector->project($events, PreviousBookingsOfSequences::bookings($this->userId, $events));
 
-        $db->transaction(function () use ($activities, $day) {
+        $db->transaction(function () use ($activities, $day, $nextDay) {
             Activity::query()
                 ->where('user_id', $this->userId)
                 ->where('ended_at', '>=', $day)
-                ->where('ended_at', '<', $day->copy()->addDay())
+                ->where('ended_at', '<', $nextDay)
                 ->delete();
 
             $activities->each(function (Activity $activity) {

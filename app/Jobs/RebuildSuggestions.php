@@ -39,12 +39,13 @@ class RebuildSuggestions implements ShouldBeUniqueUntilProcessing, ShouldQueue
         DatabaseManager $db,
     ): void {
         $day = Carbon::parse($this->date, config('timatic.preferred_timezone'))->startOfDay();
+        $nextDay = $day->copy()->addDay();
 
         [$plannedEvents, $observedEvents] = Event::query()
             ->with('eventType')
             ->where('user_id', $this->userId)
             ->where('ended_at', '>=', $day)
-            ->where('ended_at', '<', $day->copy()->addDay())
+            ->where('ended_at', '<', $nextDay)
             ->get()
             ->partition(fn (Event $event) => $event->eventType?->is_planned === true)
             ->all();
@@ -53,13 +54,13 @@ class RebuildSuggestions implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ->with('events')
             ->where('user_id', $this->userId)
             ->where('ended_at', '>=', $day)
-            ->where('ended_at', '<', $day->copy()->addDay())
+            ->where('ended_at', '<', $nextDay)
             ->get();
 
         $entries = Entry::query()
             ->with('entrySuggestion.suggestionBlocks.events')
             ->where('user_id', $this->userId)
-            ->where('started_at', '<', $day->copy()->addDay())
+            ->where('started_at', '<', $nextDay)
             ->where('ended_at', '>', $day)
             ->get();
 
