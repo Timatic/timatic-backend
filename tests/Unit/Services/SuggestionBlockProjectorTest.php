@@ -358,3 +358,24 @@ test('what a booked entry leaves of an activity only holds time of the events le
     'the first event is booked' => [[['09:00', '09:30']], ['09:40-10:00']],
     'both events are booked' => [[['09:00', '09:30'], ['09:40', '10:00']], []],
 ]);
+
+test('an entry booked on the block of an event without duration settles it', function (string $moment, string $entryStart, string $entryEnd, array $expectedBlocks) {
+    $event = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse("2026-07-16 $moment"),
+        'ended_at' => Carbon::parse("2026-07-16 $moment"),
+    ]);
+    $event->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse("2026-07-16 $entryStart"), 'ended_at' => Carbon::parse("2026-07-16 $entryEnd")]);
+
+    $blocks = (new SuggestionBlockProjector)->project((new ActivityProjector)->project(collect([$event])), collect([$entry]));
+
+    expect($blocks->map(fn (SuggestionBlock $block) => $block->started_at->format('H:i').'-'.$block->ended_at->format('H:i'))->all())->toBe($expectedBlocks);
+})->with([
+    'event on a 5 minute boundary' => ['09:00:00', '09:00', '09:05', []],
+    'event between two boundaries' => ['09:02:22', '09:00', '09:05', []],
+    'entry that ends where the event happens' => ['09:00:00', '08:55', '09:00', ['09:00-09:05']],
+]);

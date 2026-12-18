@@ -80,7 +80,7 @@ class SuggestionBlock extends Model
      */
     public function cutAround(Collection $claims): Collection
     {
-        $ownPeriod = $this->period($this->started_at, $this->ended_at);
+        $ownPeriod = $this->periodOfAtLeastASecond();
         $unclaimedPeriods = PeriodCollection::make($ownPeriod)->subtract(new PeriodCollection(
             ...$claims->map(fn (Entry|Activity|SuggestionBlock $claim) => $this->period($claim->started_at, $claim->ended_at))->values()->all(),
         ));
@@ -142,6 +142,11 @@ class SuggestionBlock extends Model
         $part->setRelation('events', $events);
 
         return $part;
+    }
+
+    private function periodOfAtLeastASecond(): Period
+    {
+        return $this->period($this->started_at, $this->ended_at->max($this->started_at->copy()->addSecond()));
     }
 
     private function period(CarbonInterface $start, CarbonInterface $end): Period
