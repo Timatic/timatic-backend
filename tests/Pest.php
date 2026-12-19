@@ -31,7 +31,8 @@ uses(TestCase::class, RefreshDatabase::class)
         '../integrations/exact-globe/tests',
         '../integrations/claude-code/tests',
         '../integrations/rework/tests',
-        '../integrations/topdesk/tests'
+        '../integrations/topdesk/tests',
+        '../integrations/azure-devops/tests'
     );
 
 /*
