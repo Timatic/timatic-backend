@@ -1753,11 +1753,11 @@ test('5 minutes or less left of an activity by a booked entry is not proposed', 
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'browser_focus',
-        'started_at' => Carbon::parse('2026-07-16 09:00'),
-        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+        'started_at' => Carbon::parse('2026-07-16 08:55'),
+        'ended_at' => Carbon::parse('2026-07-16 10:02'),
     ]);
     $event->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
-    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:05'), 'ended_at' => Carbon::parse('2026-07-16 10:00')]);
+    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:00'), 'ended_at' => Carbon::parse('2026-07-16 10:00')]);
 
     $activities = (new ActivityProjector)->project(collect([$event]), collect([$entry]));
 
