@@ -1746,3 +1746,44 @@ test('the ticket of the plan observed work lies in goes before the ticket of adj
         ->and($activities[1]->events->all())->toBe([$duringPlan])
         ->and($activities[1]->ticket_number)->toBe('TIC-1');
 });
+
+test('5 minutes or less left of an activity by a booked entry is not proposed', function () {
+    $event = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $event->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:05'), 'ended_at' => Carbon::parse('2026-07-16 10:00')]);
+
+    $activities = (new ActivityProjector)->project(collect([$event]), collect([$entry]));
+
+    expect($activities)->toBeEmpty();
+});
+
+test('5 minutes or less left of a plan by observed work is not proposed', function () {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerY',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 10:05'),
+        'ended_at' => Carbon::parse('2026-07-16 10:55'),
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 10:00'),
+        'ended_at' => Carbon::parse('2026-07-16 11:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect());
+
+    expect($activities->map(fn ($activity) => [$activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')])->all())
+        ->toBe([['customerY', '10:05', '10:55']]);
+});

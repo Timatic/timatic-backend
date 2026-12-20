@@ -113,6 +113,7 @@ class ActivityProjector
             }
         }
 
+        $this->activities = $this->activities->reject(fn (Activity $activity) => $this->isLeftoverOfBookedEntry($activity))->values();
         $this->fillGapsWithPlannedEvents($observedEvents);
 
         return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
@@ -135,7 +136,10 @@ class ActivityProjector
             $otherPlansOfCustomer = $plannedActivities
                 ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id));
 
-            $plannedActivities->push(...$this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer)));
+            $parts = $this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer));
+            $isUncut = count($parts) === 1 && $parts[0]->started_at->eq($event->effectiveStart()) && $parts[0]->ended_at->eq($event->ended_at);
+
+            $plannedActivities->push(...($isUncut ? $parts : array_filter($parts, fn (Activity $part) => ! $this->isAtMostOneSlot($part))));
         }
 
         $this->activities->push(...$plannedActivities);
@@ -371,6 +375,17 @@ class ActivityProjector
             && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
                 && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
                 && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
+    }
+
+    private function isLeftoverOfBookedEntry(Activity $activity): bool
+    {
+        return $this->isAtMostOneSlot($activity) && $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
+            && ($entry->ended_at->eq($activity->started_at) || $entry->started_at->eq($activity->ended_at)));
+    }
+
+    private function isAtMostOneSlot(Activity $activity): bool
+    {
+        return $activity->started_at->diffInMinutes($activity->ended_at) <= self::SLOT_MINUTES;
     }
 
     private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
