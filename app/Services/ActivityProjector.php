@@ -139,7 +139,7 @@ class ActivityProjector
             $parts = $this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer));
             $isUncut = count($parts) === 1 && $parts[0]->started_at->eq($event->effectiveStart()) && $parts[0]->ended_at->eq($event->ended_at);
 
-            $plannedActivities->push(...($isUncut ? $parts : array_filter($parts, fn (Activity $part) => ! $this->isAtMostOneSlot($part))));
+            $plannedActivities->push(...($isUncut ? $parts : array_filter($parts, fn (Activity $part) => $part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES)));
         }
 
         $this->activities->push(...$plannedActivities);
@@ -379,28 +379,18 @@ class ActivityProjector
 
     private function isLeftoverOfBookedEntry(Activity $activity): bool
     {
-        return $this->isAtMostOneSlot($activity) && $this->entries->contains(fn (Entry $entry) => $this->settlesTimeOf($entry, $activity)
-            && ($entry->ended_at->eq($activity->started_at) || $entry->started_at->eq($activity->ended_at)));
+        return $activity->started_at->diffInMinutes($activity->ended_at) <= self::SLOT_MINUTES
+            && $this->entries->contains(fn (Entry $entry) => $this->settlesTimeOf($entry, $activity)
+                && ($entry->ended_at->eq($activity->started_at) || $entry->started_at->eq($activity->ended_at)));
     }
 
     private function settlesTimeOf(Entry $entry, Activity $activity): bool
     {
-        return ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id) || $this->isBookedOnAnEventOf($entry, $activity);
-    }
-
-    private function isBookedOnAnEventOf(Entry $entry, Activity $activity): bool
-    {
-        $bookedSuggestion = $entry->entrySuggestion;
-
-        return $bookedSuggestion !== null && $bookedSuggestion->activities
-            ->flatMap(fn (Activity $booked) => $booked->events->pluck('id'))
-            ->intersect($activity->events->pluck('id'))
-            ->isNotEmpty();
-    }
-
-    private function isAtMostOneSlot(Activity $activity): bool
-    {
-        return $activity->started_at->diffInMinutes($activity->ended_at) <= self::SLOT_MINUTES;
+        return ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
+            || collect($entry->entrySuggestion?->activities)
+                ->flatMap(fn (Activity $booked) => $booked->events->pluck('id'))
+                ->intersect($activity->events->pluck('id'))
+                ->isNotEmpty();
     }
 
     private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
