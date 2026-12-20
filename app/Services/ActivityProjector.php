@@ -208,7 +208,7 @@ class ActivityProjector
     {
         return $this->subtractClaimedTime(
             $activity,
-            $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
+            $this->entries->filter(fn (Entry $entry) => $this->settlesTimeOf($entry, $activity)),
             $this->activities->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id)),
         );
     }
@@ -379,8 +379,23 @@ class ActivityProjector
 
     private function isLeftoverOfBookedEntry(Activity $activity): bool
     {
-        return $this->isAtMostOneSlot($activity) && $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
+        return $this->isAtMostOneSlot($activity) && $this->entries->contains(fn (Entry $entry) => $this->settlesTimeOf($entry, $activity)
             && ($entry->ended_at->eq($activity->started_at) || $entry->started_at->eq($activity->ended_at)));
+    }
+
+    private function settlesTimeOf(Entry $entry, Activity $activity): bool
+    {
+        return ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id) || $this->isBookedOnAnEventOf($entry, $activity);
+    }
+
+    private function isBookedOnAnEventOf(Entry $entry, Activity $activity): bool
+    {
+        $bookedSuggestion = $entry->entrySuggestion;
+
+        return $bookedSuggestion !== null && $bookedSuggestion->activities
+            ->flatMap(fn (Activity $booked) => $booked->events->pluck('id'))
+            ->intersect($activity->events->pluck('id'))
+            ->isNotEmpty();
     }
 
     private function isAtMostOneSlot(Activity $activity): bool

@@ -257,3 +257,33 @@ test('a dismissed suggestion for the customer learned from the event sequence st
     expect(EntrySuggestion::query()->where('date', '2026-07-16')->exists())->toBeFalse()
         ->and((int) Activity::query()->where('started_at', '>=', '2026-07-16')->sole()->customer_id)->toBe($budget->customer_id);
 });
+
+test('work without a customer that was booked on a customer is not proposed again', function (string $eventStart, string $entryEnd) {
+    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
+    $user = User::factory()->create();
+    Event::factory()->create([
+        'user_id' => $user->id,
+        'customer_id' => null,
+        'external_id' => null,
+        'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
+        'started_at' => Carbon::parse("2026-07-16 $eventStart", 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
+    ]);
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+    $bookedSuggestion = EntrySuggestion::sole();
+    Entry::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => $bookedSuggestion->id,
+        'customer_id' => Customer::factory()->create()->id,
+        'started_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam')->setTimeFromTimeString($eventStart),
+        'ended_at' => Carbon::parse("2026-07-16 $entryEnd", 'Europe/Amsterdam'),
+    ]);
+
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+
+    expect(EntrySuggestion::query()->pluck('id')->all())->toBe([$bookedSuggestion->id])
+        ->and(Activity::query()->pluck('entry_suggestion_id')->all())->toBe([$bookedSuggestion->id]);
+})->with([
+    'an event with a duration' => ['09:00', '09:30'],
+    'an event without duration' => ['09:30', '09:35'],
+]);
