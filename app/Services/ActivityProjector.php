@@ -136,9 +136,18 @@ class ActivityProjector
                 ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id));
 
             $parts = $this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer));
-            $isUncut = count($parts) === 1 && $parts[0]->started_at->eq($event->effectiveStart()) && $parts[0]->ended_at->eq($event->ended_at);
+            $plannedMinutes = $event->effectiveStart()->diffInMinutes($event->ended_at);
 
-            $plannedActivities->push(...($isUncut ? $parts : array_filter($parts, fn (Activity $part) => $part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES)));
+            foreach ($parts as $part) {
+                $minutesLeft = $part->started_at->diffInMinutes($part->ended_at);
+                $wasCut = $minutesLeft < $plannedMinutes;
+
+                if ($wasCut && $minutesLeft <= self::SLOT_MINUTES) {
+                    continue;
+                }
+
+                $plannedActivities->push($part);
+            }
         }
 
         $this->activities->push(...$plannedActivities);
