@@ -16,6 +16,7 @@ use App\Models\Customer;
 use App\Models\User;
 use App\Policies\PermissionPolicy;
 use App\Support\Auth\SharedCustomerViewer;
+use App\Support\Scramble\QueryBuilderParametersExtractor;
 use App\Support\Scramble\RenamePathParametersTransformer;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Dedoc\Scramble\Configuration\ParametersExtractors;
@@ -118,6 +119,7 @@ class AppServiceProvider extends ServiceProvider
                 PathParametersExtractor::class,
                 FormRequestParametersExtractor::class,
                 ValidateCallParametersExtractor::class,
+                QueryBuilderParametersExtractor::class,
             ]))
             ->withDocumentTransformers(RenamePathParametersTransformer::class)
             ->withDocumentTransformers(function (OpenApi $openApi) {

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\RestrictedDocsAccess;
 use App\Support\Scramble\CustomRelationshipsExtension;
+use App\Support\Scramble\JsonPaginateReturnTypeExtension;
 
 return [
     /*
@@ -135,6 +136,7 @@ return [
 
     'extensions' => [
         CustomRelationshipsExtension::class,
+        JsonPaginateReturnTypeExtension::class,
     ],
 
     'allow_access' => env('SCRAMBLE_ALLOW_ACCESS', false),

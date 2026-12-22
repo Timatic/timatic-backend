@@ -44,6 +44,7 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ->get();
 
         $entries = Entry::query()
+            ->with('entrySuggestion.activities.events')
             ->where('user_id', $this->userId)
             ->where('started_at', '<', $day->copy()->addDay())
             ->where('ended_at', '>', $day)

@@ -22,6 +22,8 @@ class ActivityProjector
 
     private const SLOT_MINUTES = 5;
 
+    private const MEETING_MARGIN_MINUTES = 30;
+
     /** @var Collection<int, Activity> */
     private Collection $activities;
 
@@ -30,6 +32,9 @@ class ActivityProjector
 
     /** @var Collection<int, PreviousSequenceBooking> */
     private Collection $previousSequenceBookings;
+
+    /** @var Collection<int, Event> */
+    private Collection $plannedEvents;
 
     public function __construct()
     {
@@ -52,10 +57,12 @@ class ActivityProjector
                 ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
         })->values();
 
+        [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
+
         /** @var Collection<int, Event> $unclaimed */
         $unclaimed = collect();
 
-        foreach ($sorted as $event) {
+        foreach ($observedEvents->reject(fn (Event $event) => $this->isAlreadyBooked($event)) as $event) {
             $customerId = $this->customerId($event);
 
             if ($customerId === null) {
@@ -106,7 +113,50 @@ class ActivityProjector
             }
         }
 
+        $this->fillGapsWithPlannedEvents($observedEvents);
+
         return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
+    }
+
+    /**
+     * @param  Collection<int, Event>  $observedEvents
+     */
+    private function fillGapsWithPlannedEvents(Collection $observedEvents): void
+    {
+        /** @var Collection<int, Activity> $plannedActivities */
+        $plannedActivities = collect();
+
+        foreach ($this->plannedEvents as $event) {
+            if ($this->isAlreadyBooked($event) || $this->isMeasuredByAttendedCall($event, $observedEvents)) {
+                continue;
+            }
+
+            $activity = $this->activityFromEvent($event);
+            $otherPlansOfCustomer = $plannedActivities
+                ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id));
+
+            $parts = $this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer));
+
+            foreach ($parts as $part) {
+                if ($part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES) {
+                    $plannedActivities->push($part);
+                }
+            }
+        }
+
+        $this->activities->push(...$plannedActivities);
+    }
+
+    /**
+     * @param  Collection<int, Event>  $observedEvents
+     */
+    private function isMeasuredByAttendedCall(Event $plannedEvent, Collection $observedEvents): bool
+    {
+        $meetingCode = $plannedEvent->meta_data['meetingCode'] ?? null;
+
+        return $meetingCode !== null && $observedEvents->contains(fn (Event $event) => $event->external_id === $meetingCode
+            && $event->effectiveStart()->lte($plannedEvent->ended_at->copy()->addMinutes(self::MEETING_MARGIN_MINUTES))
+            && $event->ended_at->gte($plannedEvent->effectiveStart()->copy()->subMinutes(self::MEETING_MARGIN_MINUTES)));
     }
 
     /**
@@ -158,15 +208,23 @@ class ActivityProjector
      */
     private function reduceOverlap(Activity $activity): array
     {
+        return $this->subtractClaimedTime(
+            $activity,
+            $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
+            $this->activities->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id)),
+        );
+    }
+
+    /**
+     * @param  Collection<int, Entry>  $entries
+     * @param  Collection<int, Activity>  $activities
+     * @return array<int, Activity>
+     */
+    private function subtractClaimedTime(Activity $activity, Collection $entries, Collection $activities): array
+    {
         $claimed = new PeriodCollection(
-            ...$this->entries
-                ->filter(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id))
-                ->map(fn (Entry $entry) => $this->period($entry->started_at, $entry->ended_at))
-                ->all(),
-            ...$this->activities
-                ->filter(fn (Activity $other) => ! $this->isOtherCustomer($activity->customer_id, $other->customer_id))
-                ->map(fn (Activity $other) => $this->period($other->started_at, $other->ended_at))
-                ->all(),
+            ...$entries->map(fn (Entry $entry) => $this->period($entry->started_at, $entry->ended_at))->all(),
+            ...$activities->map(fn (Activity $other) => $this->period($other->started_at, $other->ended_at))->all(),
         );
 
         $activityPeriod = $this->period($activity->started_at, $activity->ended_at);
@@ -321,6 +379,12 @@ class ActivityProjector
                 && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
     }
 
+    private function isAlreadyBooked(Event $event): bool
+    {
+        return $this->entries->contains(fn (Entry $entry) => collect($entry->entrySuggestion?->activities)
+            ->contains(fn (Activity $booked) => $booked->events->contains('id', $event->id)));
+    }
+
     private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
     {
         return $budgetId === null || $otherBudgetId === null || $budgetId === $otherBudgetId;
@@ -348,7 +412,36 @@ class ActivityProjector
 
     private function ticketNumber(Event $event): ?string
     {
+        return $this->ownTicketNumber($event) ?? $this->ticketNumberOfSurroundingPlan($event);
+    }
+
+    private function ownTicketNumber(Event $event): ?string
+    {
         return $event->ticket_number ?? $this->previousBookingForCustomerOf($event)?->ticketNumber;
+    }
+
+    private function ticketNumberOfSurroundingPlan(Event $event): ?string
+    {
+        $customerId = $this->customerId($event);
+
+        if ($customerId === null || $event->eventType?->is_planned === true) {
+            return null;
+        }
+
+        $plan = $this->plannedEvents->first(fn (Event $plan) => $this->ownTicketNumber($plan) !== null
+            && ! $this->isOtherCustomer($customerId, $this->customerId($plan))
+            && $this->budgetsAreCompatible($this->budgetId($event), $this->budgetId($plan))
+            && $this->liesMostlyWithin($event, $plan));
+
+        return $plan === null ? null : $this->ownTicketNumber($plan);
+    }
+
+    private function liesMostlyWithin(Event $event, Event $plan): bool
+    {
+        $start = $event->effectiveStart();
+        $secondsWithinPlan = $start->max($plan->effectiveStart())->diffInSeconds($event->ended_at->min($plan->ended_at));
+
+        return $secondsWithinPlan > $start->diffInSeconds($event->ended_at) / 2;
     }
 
     private function isInternal(Event $event): ?bool

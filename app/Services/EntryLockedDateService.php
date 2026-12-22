@@ -13,18 +13,14 @@ class EntryLockedDateService
     {
         $today = CarbonImmutable::today(config('timatic.preferred_timezone'));
 
+        $canMutateEntriesUntil = $today->subDays(config('timatic.entries_locked_after_days'));
+
         if ($this->user->can('entries.update_from_previous_month')) {
-            // finance and backoffice users can edit entries in the previous month
-            $canMutateEntriesUntil = $today->startOfMonth()->subMonth();
-        } else {
-            // default users can edit entries up to max 10 days in the past, to prevent inaccurate entries
-            $canMutateEntriesUntil = $today->subDays(config('timatic.entries_locked_after_days'));
+            $canMutateEntriesUntil = $canMutateEntriesUntil->min($today->startOfMonth()->subMonth());
         }
 
-        $financeClosedMonthDate = $this->closedMonthDateService->get();
-
-        if ($canMutateEntriesUntil->isBefore($financeClosedMonthDate)) {
-            $canMutateEntriesUntil = $financeClosedMonthDate;
+        if (config('timatic.months_are_closed')) {
+            $canMutateEntriesUntil = $canMutateEntriesUntil->max($this->closedMonthDateService->get());
         }
 
         return $canMutateEntriesUntil->subSecond();

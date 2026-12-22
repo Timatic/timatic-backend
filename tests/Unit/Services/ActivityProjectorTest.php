@@ -157,12 +157,12 @@ test('events of different customers never merge', function () {
 });
 
 test('events without customer are never combined', function () {
-    $eventType = new EventType(['id' => 'calendar_event_started', 'weight' => 1]);
+    $eventType = new EventType(['id' => 'meeting_attended', 'weight' => 1]);
     $first = new Event([
         'user_id' => 1,
         'customer_id' => null,
         'ticket_number' => null,
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 09:15'),
     ]);
@@ -171,7 +171,7 @@ test('events without customer are never combined', function () {
         'user_id' => 1,
         'customer_id' => null,
         'ticket_number' => null,
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:15'),
         'ended_at' => Carbon::parse('2026-07-16 09:30'),
     ]);
@@ -196,11 +196,11 @@ test('a null-ticket event glues onto the preceding group of the same customer ev
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => null,
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
         'ended_at' => Carbon::parse('2026-07-16 09:50'),
     ]);
-    $ticketless->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 1]));
+    $ticketless->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 1]));
 
     $activities = (new ActivityProjector)->project(collect([$ticketed, $ticketless]), collect());
 
@@ -320,11 +320,11 @@ test('a null-ticket event without preceding group is claimed by a following grou
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => null,
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
     ]);
-    $ticketless->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 1]));
+    $ticketless->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 1]));
     $ticketed = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -365,11 +365,11 @@ test('an event joining an activity only adds the time no other work of that cust
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => null,
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
     ]);
-    $meeting->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 2]));
+    $meeting->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 2]));
 
     $activities = (new ActivityProjector)->project(collect([$commitOnFirstTicket, $commitOnSecondTicket, $meeting]), collect());
 
@@ -456,11 +456,11 @@ test('within one customer the higher-weight group keeps its period and the lower
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-2',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 00:05'),
         'ended_at' => Carbon::parse('2026-07-16 00:15'),
     ]);
-    $heavy->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 1]));
+    $heavy->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 1]));
 
     $activities = (new ActivityProjector)->project(collect([$light, $heavy]), collect());
 
@@ -478,11 +478,11 @@ test('a group fully covered by a dominant group of the same customer hands its e
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:30'),
     ]);
-    $covering->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 1]));
+    $covering->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 1]));
     $covered = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -530,12 +530,12 @@ test('within one customer on equal weight the earlier-starting group is dominant
 });
 
 test('within one customer a subordinate group starts after the latest dominant overlapping group', function () {
-    $heavyType = new EventType(['id' => 'calendar_event_started', 'weight' => 1]);
+    $heavyType = new EventType(['id' => 'meeting_attended', 'weight' => 1]);
     $firstDominant = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:30'),
     ]);
@@ -544,7 +544,7 @@ test('within one customer a subordinate group starts after the latest dominant o
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-2',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:20'),
     ]);
@@ -663,7 +663,7 @@ test('an activity fully inside entry periods is not created', function () {
 
 test('a meeting spanning two commits is split into three activities around the commits', function () {
     $commitType = new EventType(['id' => 'commit_created', 'weight' => 1]);
-    $meetingType = new EventType(['id' => 'calendar_event_started', 'weight' => 100]);
+    $meetingType = new EventType(['id' => 'meeting_attended', 'weight' => 100]);
 
     $commit1 = new Event([
         'user_id' => 1,
@@ -689,7 +689,7 @@ test('a meeting spanning two commits is split into three activities around the c
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-2',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 12:00'),
     ]);
@@ -776,11 +776,11 @@ test('within one customer a high-weight event inside a low-weight event splits t
         'user_id' => 1,
         'customer_id' => 'customerX',
         'ticket_number' => 'TIC-1',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
     ]);
-    $meeting->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 99]));
+    $meeting->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 99]));
     $commit = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -1462,11 +1462,11 @@ test('a ticketless event joins the activity of its customer while work for anoth
     $meeting = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
-        'event_type_id' => 'calendar_event_started',
+        'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
         'ended_at' => Carbon::parse('2026-07-16 09:50'),
     ]);
-    $meeting->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75]));
+    $meeting->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 75]));
 
     $activities = (new ActivityProjector)->project(collect([$session, $otherCustomer, $meeting]), collect());
 
@@ -1513,4 +1513,260 @@ test('a booked entry for another customer in the gap does not keep two activitie
         ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
         ->all();
     expect($periods)->toBe(['TIC-1 08:45-09:40']);
+});
+
+test('planned work only fills the gaps observed work of any customer leaves', function () {
+    $observedType = new EventType(['id' => 'browser_focus', 'weight' => 100]);
+    $ownCustomer = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:25'),
+    ]);
+    $ownCustomer->setRelation('eventType', $observedType);
+    $otherCustomer = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerY',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:40'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $otherCustomer->setRelation('eventType', $observedType);
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$planned, $ownCustomer, $otherCustomer]), collect());
+
+    $periods = $activities->sortBy('started_at')->values()
+        ->map(fn ($activity) => [$activity->ticket_number, $activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')]);
+    expect($periods->all())->toBe([
+        ['TIC-1', 'customerX', '09:00', '09:10'],
+        ['TIC-2', 'customerX', '09:10', '09:25'],
+        ['TIC-1', 'customerX', '09:25', '09:40'],
+        [null, 'customerY', '09:40', '10:00'],
+    ]);
+});
+
+test('planned work does not get time that is booked for another customer', function () {
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+    $entry = new Entry([
+        'customer_id' => 'customerY',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+
+    $activities = (new ActivityProjector)->project(collect([$planned]), collect([$entry]));
+
+    expect($activities)->toHaveCount(1)
+        ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'))
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:30'));
+});
+
+test('planned work next to observed work of the same customer does not extend it', function () {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:15'),
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->events->all())->toBe([$observed])
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:15'))
+        ->and($activities[1]->events->all())->toBe([$planned])
+        ->and($activities[1]->started_at)->toEqual(Carbon::parse('2026-07-16 09:15'));
+});
+
+test('a planned meeting claims no time once its call was attended', function () {
+    $plannedType = new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]);
+    $call = new Event([
+        'user_id' => 1,
+        'event_type_id' => 'meeting_attended',
+        'external_id' => 'abc-defg-hij',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:15'),
+    ]);
+    $call->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 60]));
+    $attended = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'meta_data' => ['meetingCode' => 'abc-defg-hij'],
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $attended->setRelation('eventType', $plannedType);
+    $laterWithSameCode = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'meta_data' => ['meetingCode' => 'abc-defg-hij'],
+        'started_at' => Carbon::parse('2026-07-16 14:00'),
+        'ended_at' => Carbon::parse('2026-07-16 14:30'),
+    ]);
+    $laterWithSameCode->setRelation('eventType', $plannedType);
+
+    $activities = (new ActivityProjector)->project(collect([$call, $attended, $laterWithSameCode]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->events->all())->toBe([$call])
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:15'))
+        ->and($activities[1]->events->all())->toBe([$laterWithSameCode]);
+});
+
+test('observed work without a ticket takes the ticket of the plan of its customer it lies in', function () {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:25'),
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'source_id' => 'google_calendar',
+        'external_id' => 'weekly',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+    $previousBooking = new PreviousSequenceBooking(
+        sourceId: 'google_calendar',
+        externalId: 'weekly',
+        customerId: 'customerX',
+        budgetId: null,
+        ticketNumber: 'TIC-1',
+        isInternal: false,
+        startedAt: Carbon::parse('2026-07-09 09:00'),
+    );
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect(), collect([$previousBooking]));
+
+    expect($activities[0]->events->all())->toBe([$observed])
+        ->and($activities[0]->ticket_number)->toBe('TIC-1')
+        ->and($observed->ticket_number)->toBeNull();
+});
+
+test('observed work keeps its ticket unknown when the plan is for another customer or budget or covers only part of it', function (array $attributes) {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 1,
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:25'),
+        ...$attributes,
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'budget_id' => 1,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect());
+
+    expect($activities[0]->events->all())->toBe([$observed])
+        ->and($activities[0]->ticket_number)->toBeNull();
+})->with([
+    'another customer' => [['customer_id' => 'customerY']],
+    'no customer' => [['customer_id' => null]],
+    'another budget' => [['budget_id' => 2]],
+    'mostly after the plan' => [['started_at' => '2026-07-16 09:50', 'ended_at' => '2026-07-16 10:30']],
+]);
+
+test('the ticket of the plan observed work lies in goes before the ticket of adjacent work', function () {
+    $browserType = new EventType(['id' => 'browser_focus', 'weight' => 100]);
+    $adjacent = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 08:40'),
+        'ended_at' => Carbon::parse('2026-07-16 09:00'),
+    ]);
+    $adjacent->setRelation('eventType', $browserType);
+    $duringPlan = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:20'),
+    ]);
+    $duringPlan->setRelation('eventType', $browserType);
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$adjacent, $duringPlan, $planned]), collect());
+
+    expect($activities[0]->events->all())->toBe([$adjacent])
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:00'))
+        ->and($activities[1]->events->all())->toBe([$duringPlan])
+        ->and($activities[1]->ticket_number)->toBe('TIC-1');
+});
+
+test('5 minutes or less left of a plan by observed work is not proposed', function () {
+    $observed = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerY',
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 10:05'),
+        'ended_at' => Carbon::parse('2026-07-16 10:55'),
+    ]);
+    $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
+    $planned = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 10:00'),
+        'ended_at' => Carbon::parse('2026-07-16 11:00'),
+    ]);
+    $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect());
+
+    expect($activities->map(fn ($activity) => [$activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')])->all())
+        ->toBe([['customerY', '10:05', '10:55']]);
 });
