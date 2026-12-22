@@ -314,7 +314,7 @@ test('a ticket does not take the budget of a ticketless event that joins it', fu
         ->and($activities[0]->budget_id)->toBeNull();
 });
 
-test('a null-ticket event without preceding group is claimed by a following group of the same customer', function () {
+test('a null-ticket event without preceding group joins a following group of the same customer', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $ticketless = new Event([
         'user_id' => 1,
@@ -342,7 +342,7 @@ test('a null-ticket event without preceding group is claimed by a following grou
         ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'));
 });
 
-test('an event joining an activity only adds the time no other work of that customer has claimed', function () {
+test('an event joining an activity only adds the time no other work of that customer overlaps', function () {
     $commitOnFirstTicket = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -1578,6 +1578,33 @@ test('planned work does not get time that is booked for another customer', funct
         ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:30'));
 });
 
+test('two plans of different customers at the same time both stay', function () {
+    $planForX = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planForX->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+    $planForY = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerY',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:30'),
+    ]);
+    $planForY->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$planForX, $planForY]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'))
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:00'))
+        ->and($activities[1]->started_at)->toEqual(Carbon::parse('2026-07-16 09:30'))
+        ->and($activities[1]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:30'));
+});
+
 test('planned work next to observed work of the same customer does not extend it', function () {
     $observed = new Event([
         'user_id' => 1,
@@ -1605,7 +1632,7 @@ test('planned work next to observed work of the same customer does not extend it
         ->and($activities[1]->started_at)->toEqual(Carbon::parse('2026-07-16 09:15'));
 });
 
-test('a planned meeting claims no time once its call was attended', function () {
+test('a planned meeting gets no time once its call was attended', function () {
     $plannedType = new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]);
     $call = new Event([
         'user_id' => 1,
