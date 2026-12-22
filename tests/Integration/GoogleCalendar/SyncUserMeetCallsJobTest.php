@@ -19,7 +19,6 @@ use Timatic\GoogleCalendar\Requests\ListConferenceRecordsRequest;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
 use Timatic\GoogleCalendar\Requests\ListParticipantSessionsRequest;
 use Timatic\GoogleCalendar\Requests\ListParticipantsRequest;
-use Timatic\GoogleCalendar\Services\MeetCallService;
 
 uses(RefreshDatabase::class);
 
@@ -61,8 +60,8 @@ it('stores every session of the user in a call, named after its calendar item', 
 
     expect($events)->toHaveCount(2)
         ->and($events->pluck('user_id')->unique()->all())->toEqual([$connection->user_id])
-        ->and($events->pluck('source_id')->unique()->all())->toBe([MeetCallService::SOURCE_ID])
-        ->and($events->pluck('event_type_id')->unique()->all())->toBe([MeetCallService::EVENT_TYPE_MEETING_ATTENDED])
+        ->and($events->pluck('source_id')->unique()->all())->toBe([SyncUserMeetCallsJob::SOURCE_ID])
+        ->and($events->pluck('event_type_id')->unique()->all())->toBe([SyncUserMeetCallsJob::EVENT_TYPE_MEETING_ATTENDED])
         ->and($events->pluck('external_id')->unique()->all())->toBe(['abc-defg-hij'])
         ->and($events->pluck('title')->unique()->all())->toBe(['Weekly sync'])
         ->and($events->map(fn (Event $event): string => $event->started_at->toIso8601ZuluString())->all())->toBe(['2026-12-14T09:02:00Z', '2026-12-14T09:40:00Z'])

@@ -13,7 +13,7 @@ readonly class AttendedCall
     public function __construct(
         public string $meetingCode,
         public Collection $sessions,
-        public ?string $conferenceRecord = null,
+        public string $conferenceRecord,
         public ?string $title = null,
     ) {}
 

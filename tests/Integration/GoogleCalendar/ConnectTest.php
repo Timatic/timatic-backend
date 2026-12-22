@@ -18,7 +18,6 @@ use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\Requests\ExchangeCodeRequest;
 use Timatic\GoogleCalendar\Requests\ListConferenceRecordsRequest;
 use Timatic\GoogleCalendar\Requests\ListEventsRequest;
-use Timatic\GoogleCalendar\Services\MeetCallService;
 
 uses(RefreshDatabase::class);
 
