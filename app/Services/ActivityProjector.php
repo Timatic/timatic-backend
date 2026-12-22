@@ -51,8 +51,8 @@ class ActivityProjector
 
         [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
 
-        /** @var Collection<int, Event> $unclaimed */
-        $unclaimed = collect();
+        /** @var Collection<int, Event> $eventsWithoutNeighbour */
+        $eventsWithoutNeighbour = collect();
 
         foreach ($observedEvents->reject(fn (Event $event) => $this->isAlreadyBooked($event)) as $event) {
             $customerId = $this->customerId($event);
@@ -72,7 +72,7 @@ class ActivityProjector
                 if ($match) {
                     $this->appendEventToActivity($match, $event);
                 } else {
-                    $unclaimed->push($event);
+                    $eventsWithoutNeighbour->push($event);
                 }
 
                 continue;
@@ -91,7 +91,7 @@ class ActivityProjector
             }
         }
 
-        foreach ($unclaimed as $event) {
+        foreach ($eventsWithoutNeighbour as $event) {
             $customerId = $this->customerId($event);
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
@@ -301,9 +301,9 @@ class ActivityProjector
 
         return ! $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
             && $entry->started_at->lt($unionEnd) && $entry->ended_at->gt($unionStart))
-            && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
-                && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
-                && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
+            && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $inBetween) => $inBetween !== $activity && $inBetween !== $other
+                && ! $this->isOtherCustomer($activity->customer_id, $inBetween->customer_id)
+                && $inBetween->started_at->lt($gapEnd) && $inBetween->ended_at->gt($gapStart)));
     }
 
     private function isAlreadyBooked(Event $event): bool

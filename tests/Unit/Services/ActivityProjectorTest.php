@@ -314,7 +314,7 @@ test('a ticket does not take the budget of a ticketless event that joins it', fu
         ->and($activities[0]->budget_id)->toBeNull();
 });
 
-test('a null-ticket event without preceding group is claimed by a following group of the same customer', function () {
+test('a null-ticket event without preceding group joins a following group of the same customer', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $ticketless = new Event([
         'user_id' => 1,
@@ -342,7 +342,7 @@ test('a null-ticket event without preceding group is claimed by a following grou
         ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'));
 });
 
-test('an event joining an activity only adds the time no other work of that customer has claimed', function () {
+test('an event joining an activity only adds the time no other work of that customer overlaps', function () {
     $commitOnFirstTicket = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -1318,7 +1318,7 @@ test('a Claude Code session for one customer and a review for another customer b
         ->and($activities[1]->events->all())->toBe([$commented, $approved]);
 });
 
-test('a booked entry only claims time from activities of its own customer', function () {
+test('a booked entry only cuts activities of its own customer', function () {
     $session = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
@@ -1632,7 +1632,7 @@ test('planned work next to observed work of the same customer does not extend it
         ->and($activities[1]->started_at)->toEqual(Carbon::parse('2026-07-16 09:15'));
 });
 
-test('a planned meeting claims no time once its call was attended', function () {
+test('a planned meeting gets no time once its call was attended', function () {
     $plannedType = new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]);
     $call = new Event([
         'user_id' => 1,
