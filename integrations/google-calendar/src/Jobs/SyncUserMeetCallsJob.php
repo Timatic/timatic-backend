@@ -6,22 +6,18 @@ namespace Timatic\GoogleCalendar\Jobs;
 
 use App\Models\Event;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Saloon\Exceptions\Request\RequestException;
 use Saloon\Exceptions\Request\Statuses\ForbiddenException;
 use Saloon\Exceptions\Request\Statuses\NotFoundException;
-use Throwable;
 use Timatic\GoogleCalendar\DataTransferObjects\AttendedCall;
 use Timatic\GoogleCalendar\DataTransferObjects\ConferenceRecord;
 use Timatic\GoogleCalendar\DataTransferObjects\Participant;
-use Timatic\GoogleCalendar\DataTransferObjects\ParticipantSession;
 use Timatic\GoogleCalendar\MeetConnector;
 use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -82,39 +78,17 @@ class SyncUserMeetCallsJob implements ShouldQueue
 
         $newConferenceRecords = $conferenceRecords->whereNotIn('name', $storedConferenceRecords);
 
-        $callsWithoutTitle = $meetCallService->unbookedCallsWithoutTitle($userId)
-            ->whereIn('meta_data->conferenceRecord', $conferenceRecords->pluck('name'))
-            ->get()
-            ->groupBy('meta_data.conferenceRecord')
-            ->map($this->storedCall(...));
-
-        if ($newConferenceRecords->isEmpty() && $callsWithoutTitle->isEmpty()) {
+        if ($newConferenceRecords->isEmpty()) {
             return;
         }
 
-        $calendarEvents = $this->fallBackOnLastTry(
-            fn (): Collection => $meetCallService->fetchCalendarEvents($userId, $endedSince, CarbonImmutable::now()),
-            fn (): Collection => new Collection,
-        );
+        $calendarEvents = $meetCallService->fetchCalendarEvents($userId, $endedSince, CarbonImmutable::now());
 
         foreach ($newConferenceRecords as $conferenceRecord) {
             $call = $this->fetchAttendedCall($conferenceRecord, $connection, $connector);
 
-            if ($call === null) {
-                continue;
-            }
-
-            $this->fallBackOnLastTry(
-                fn () => $meetCallService->storeCall($userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents)),
-                fn () => $meetCallService->storeCall($userId, $call, null),
-            );
-        }
-
-        foreach ($callsWithoutTitle as $call) {
-            $calendarEvent = $meetCallService->findCalendarEvent($call, $calendarEvents);
-
-            if ($calendarEvent !== null) {
-                $meetCallService->storeCall($userId, $call, $calendarEvent);
+            if ($call !== null) {
+                $meetCallService->storeCall($userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents));
             }
         }
     }
@@ -145,41 +119,6 @@ class SyncUserMeetCallsJob implements ShouldQueue
         }
 
         return new AttendedCall($meetingCode, $sessions, $conferenceRecord->name);
-    }
-
-    /** @param Collection<int, Event> $events */
-    private function storedCall(Collection $events, string $conferenceRecord): AttendedCall
-    {
-        return new AttendedCall(
-            (string) $events->firstOrFail()->external_id,
-            $events->map(fn (Event $event): ParticipantSession => new ParticipantSession(
-                CarbonImmutable::parse($event->started_at),
-                CarbonImmutable::parse($event->ended_at),
-            ))->toBase(),
-            $conferenceRecord,
-        );
-    }
-
-    /**
-     * @template TResult
-     *
-     * @param  Closure(): TResult  $callback
-     * @param  Closure(): TResult  $fallback
-     * @return TResult
-     */
-    private function fallBackOnLastTry(Closure $callback, Closure $fallback): mixed
-    {
-        try {
-            return $callback();
-        } catch (Throwable $exception) {
-            if ($this->attempts() < $this->tries) {
-                throw $exception;
-            }
-
-            report($exception);
-
-            return $fallback();
-        }
     }
 
     private function isAccessRefused(RequestException $exception): bool

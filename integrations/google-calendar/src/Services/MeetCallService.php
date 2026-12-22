@@ -7,7 +7,6 @@ namespace Timatic\GoogleCalendar\Services;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Timatic\GoogleCalendar\Connector;
@@ -65,16 +64,6 @@ class MeetCallService
             ->first();
     }
 
-    /** @return Builder<Event> */
-    public function unbookedCallsWithoutTitle(int $userId): Builder
-    {
-        return Event::query()
-            ->where('source_id', self::SOURCE_ID)
-            ->where('user_id', $userId)
-            ->whereNull('title')
-            ->whereDoesntHave('activities.entrySuggestion.entry');
-    }
-
     public function storeCall(int $userId, AttendedCall $call, ?CalendarEvent $calendarEvent, ?string $fallbackTitle = null): void
     {
         $title = $calendarEvent->title ?? $fallbackTitle;
@@ -84,15 +73,7 @@ class MeetCallService
         $customerId = $ticket->customer_id
             ?? $this->attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses ?? []);
 
-        DB::transaction(function () use ($userId, $call, $calendarEvent, $title, $ticket, $customerId): void {
-            if ($calendarEvent !== null) {
-                $this->unbookedCallsWithoutTitle($userId)
-                    ->where('external_id', $call->meetingCode)
-                    ->whereIn('started_at', $call->sessions->pluck('startedAt'))
-                    ->get()
-                    ->each->delete();
-            }
-
+        DB::transaction(function () use ($userId, $call, $title, $ticket, $customerId): void {
             foreach ($call->sessions as $session) {
                 Event::firstOrCreate([
                     'source_id' => self::SOURCE_ID,

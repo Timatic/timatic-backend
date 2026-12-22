@@ -20,7 +20,6 @@ These apply when reading or writing any code in `/integrations/`:
 
 - **All HTTP calls via Saloon `Request` classes** — no Guzzle, no `Http` facade
 - **Every Saloon request implements `createDtoFromResponse()`** returning typed DTOs, never raw arrays
-- **A lookup that only enriches an event never stops it from being stored** — when the lookup still fails on the last try of the job, store the event without it (`SyncUserMeetCallsJob`)
 - **Connector credentials bound in `ServiceProvider::register()`** via a typed credentials class — `app(Connector::class)` must resolve without manual credential passing
 
 OAuth proxy flow and callback implementation details: see `docs/integration-oauth.md`.

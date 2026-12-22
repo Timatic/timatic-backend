@@ -42,10 +42,8 @@ class CallbackController
                     SyncUserCalendarJob::dispatch($connection, $since);
                 }
 
-                $meetConnection = GoogleMeetConnection::query()->where('user_id', $connection->user_id)->first();
-
-                if ($meetConnection !== null) {
-                    SyncUserMeetCallsJob::dispatch($meetConnection, $since);
+                if ($connection instanceof GoogleMeetConnection) {
+                    SyncUserMeetCallsJob::dispatch($connection, $since);
                 }
             } catch (GoogleConnectionFailedException $exception) {
                 report($exception);
