@@ -105,12 +105,13 @@ class SyncUserMeetCallsJob implements ShouldQueue
             }
 
             $calendarEvent = $this->findCalendarEvent($call, $calendarEvents);
-            $ticket = $calendarEvent === null
+            $publicCalendarEvent = $calendarEvent?->isPrivate() ? null : $calendarEvent;
+            $ticket = $publicCalendarEvent === null
                 ? null
-                : $ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
+                : $ticketService->findTicketInText($publicCalendarEvent->title, $publicCalendarEvent->description ?? '');
             $customerId = $ticket->customer_id
-                ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses ?? []);
-            $title = $calendarEvent->title ?? $call->title;
+                ?? $attendeeCustomerService->findCustomerId($publicCalendarEvent->attendeeEmailAddresses ?? []);
+            $title = $calendarEvent === null ? $call->title : $publicCalendarEvent?->title;
 
             DB::transaction(function () use ($userId, $call, $title, $ticket, $customerId): void {
                 foreach ($call->sessions as $session) {
@@ -199,7 +200,7 @@ class SyncUserMeetCallsJob implements ShouldQueue
     private function findCalendarEvent(AttendedCall $call, Collection $calendarEvents): ?CalendarEvent
     {
         return $calendarEvents
-            ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $call->meetingCode && ! $calendarEvent->isPrivate())
+            ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->meetingCode === $call->meetingCode)
             ->filter(fn (CalendarEvent $calendarEvent): bool => $calendarEvent->endedAt->gte($call->startedAt()->subMinutes(self::MARGIN_MINUTES))
                 && $calendarEvent->startedAt->lte($call->endedAt()->addMinutes(self::MARGIN_MINUTES)))
             ->sortBy(fn (CalendarEvent $calendarEvent): float => abs($calendarEvent->startedAt->diffInSeconds($call->startedAt())))
