@@ -1578,6 +1578,33 @@ test('planned work does not get time that is booked for another customer', funct
         ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 09:30'));
 });
 
+test('two plans of different customers at the same time both stay', function () {
+    $planForX = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $planForX->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+    $planForY = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerY',
+        'event_type_id' => 'calendar_event_started',
+        'started_at' => Carbon::parse('2026-07-16 09:30'),
+        'ended_at' => Carbon::parse('2026-07-16 10:30'),
+    ]);
+    $planForY->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
+
+    $activities = (new ActivityProjector)->project(collect([$planForX, $planForY]), collect());
+
+    expect($activities)->toHaveCount(2)
+        ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 09:00'))
+        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:00'))
+        ->and($activities[1]->started_at)->toEqual(Carbon::parse('2026-07-16 09:30'))
+        ->and($activities[1]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:30'));
+});
+
 test('planned work next to observed work of the same customer does not extend it', function () {
     $observed = new Event([
         'user_id' => 1,
