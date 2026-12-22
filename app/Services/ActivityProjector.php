@@ -113,38 +113,13 @@ class ActivityProjector
             }
         }
 
-        $this->fillGapsWithPlannedEvents($observedEvents);
-
-        return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
-    }
-
-    /**
-     * @param  Collection<int, Event>  $observedEvents
-     */
-    private function fillGapsWithPlannedEvents(Collection $observedEvents): void
-    {
-        /** @var Collection<int, Activity> $plannedActivities */
-        $plannedActivities = collect();
-
-        foreach ($this->plannedEvents as $event) {
-            if ($this->isAlreadyBooked($event) || $this->isMeasuredByAttendedCall($event, $observedEvents)) {
-                continue;
-            }
-
-            $activity = $this->activityFromEvent($event);
-            $otherPlansOfCustomer = $plannedActivities
-                ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id));
-
-            $parts = $this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer));
-
-            foreach ($parts as $part) {
-                if ($part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES) {
-                    $plannedActivities->push($part);
-                }
+        foreach ($this->plannedEvents as $plan) {
+            if (! $this->isAlreadyBooked($plan) && ! $this->isMeasuredByAttendedCall($plan, $observedEvents)) {
+                $this->createActivity($plan);
             }
         }
 
-        $this->activities->push(...$plannedActivities);
+        return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
     }
 
     /**
@@ -181,6 +156,16 @@ class ActivityProjector
     {
         $newActivity = $this->activityFromEvent($event);
         $newActivityPartsWithoutOverlap = $this->reduceOverlap($newActivity);
+
+        if ($this->isPlanned($newActivity)) {
+            $this->activities->push(...array_filter(
+                $newActivityPartsWithoutOverlap,
+                fn (Activity $part) => $part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES,
+            ));
+
+            return;
+        }
+
         $this->activities->push(...$newActivityPartsWithoutOverlap);
 
         foreach ($newActivityPartsWithoutOverlap as $part) {
@@ -201,18 +186,26 @@ class ActivityProjector
     }
 
     /**
-     * Work for another known customer may run alongside (multitasking); within one customer the
-     * stronger evidence claims the time.
-     *
      * @return array<int, Activity>
      */
     private function reduceOverlap(Activity $activity): array
     {
         return $this->subtractClaimedTime(
             $activity,
-            $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
-            $this->activities->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id)),
+            $this->entries->reject(fn (Entry $entry) => ! $this->isPlanned($activity) && $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
+            $this->activities->reject(fn (Activity $other) => $this->mayRunAlongside($activity, $other)),
         );
+    }
+
+    private function mayRunAlongside(Activity $activity, Activity $other): bool
+    {
+        return $this->isOtherCustomer($activity->customer_id, $other->customer_id)
+            && (! $this->isPlanned($activity) || $this->isPlanned($other));
+    }
+
+    private function isPlanned(Activity $activity): bool
+    {
+        return $activity->events->first()?->eventType?->is_planned === true;
     }
 
     /**
