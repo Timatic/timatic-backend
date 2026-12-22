@@ -257,3 +257,104 @@ test('a dismissed suggestion for the customer learned from the event sequence st
     expect(EntrySuggestion::query()->where('date', '2026-07-16')->exists())->toBeFalse()
         ->and((int) Activity::query()->where('started_at', '>=', '2026-07-16')->sole()->customer_id)->toBe($budget->customer_id);
 });
+
+test('work without a customer that was booked on a customer is not proposed again', function (string $eventStart, string $entryEnd) {
+    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
+    $user = User::factory()->create();
+    Event::factory()->create([
+        'user_id' => $user->id,
+        'customer_id' => null,
+        'external_id' => null,
+        'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
+        'started_at' => Carbon::parse("2026-07-16 $eventStart", 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam'),
+    ]);
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+    $bookedSuggestion = EntrySuggestion::sole();
+    Entry::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => $bookedSuggestion->id,
+        'customer_id' => Customer::factory()->create()->id,
+        'started_at' => Carbon::parse('2026-07-16 09:30', 'Europe/Amsterdam')->setTimeFromTimeString($eventStart),
+        'ended_at' => Carbon::parse("2026-07-16 $entryEnd", 'Europe/Amsterdam'),
+    ]);
+
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+
+    expect(EntrySuggestion::query()->pluck('id')->all())->toBe([$bookedSuggestion->id])
+        ->and(Activity::query()->pluck('entry_suggestion_id')->all())->toBe([$bookedSuggestion->id]);
+})->with([
+    'an event with a duration' => ['09:00', '09:30'],
+    'an event without duration' => ['09:30', '09:35'],
+]);
+
+test('what a suggestion booked on other times leaves of its events is not proposed again', function (bool $isPlanned) {
+    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
+    $user = User::factory()->create();
+    $customer = Customer::factory()->create();
+    Event::factory()->create([
+        'user_id' => $user->id,
+        'customer_id' => $customer->id,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => EventType::factory()->create(['weight' => 1, 'is_planned' => $isPlanned])->id,
+        'started_at' => Carbon::parse('2026-07-16 08:58', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 12:00', 'Europe/Amsterdam'),
+    ]);
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+    $bookedSuggestion = EntrySuggestion::sole();
+    Entry::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => $bookedSuggestion->id,
+        'customer_id' => $customer->id,
+        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam'),
+    ]);
+
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+
+    expect(EntrySuggestion::query()->pluck('id')->all())->toBe([$bookedSuggestion->id])
+        ->and(Activity::query()->pluck('entry_suggestion_id')->all())->toBe([$bookedSuggestion->id]);
+})->with([
+    'observed work' => [false],
+    'a calendar item' => [true],
+]);
+
+test('an event that arrives after the work next to it was booked becomes an activity of its own', function () {
+    Illuminate\Support\Facades\Event::fake([EventCreated::class]);
+    $user = User::factory()->create();
+    $customer = Customer::factory()->create();
+    $eventType = EventType::factory()->create(['weight' => 1]);
+    $bookedEvent = Event::factory()->create([
+        'user_id' => $user->id,
+        'customer_id' => $customer->id,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => $eventType->id,
+        'started_at' => Carbon::parse('2026-07-16 08:58', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 10:02', 'Europe/Amsterdam'),
+    ]);
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+    $bookedActivity = Activity::sole();
+    Entry::factory()->create([
+        'user_id' => $user->id,
+        'entry_suggestion_id' => $bookedActivity->entry_suggestion_id,
+        'customer_id' => $customer->id,
+        'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00', 'Europe/Amsterdam'),
+    ]);
+    $laterEvent = Event::factory()->create([
+        'user_id' => $user->id,
+        'customer_id' => $customer->id,
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => $eventType->id,
+        'started_at' => Carbon::parse('2026-07-16 10:05', 'Europe/Amsterdam'),
+        'ended_at' => Carbon::parse('2026-07-16 10:30', 'Europe/Amsterdam'),
+    ]);
+
+    RebuildUserDay::dispatchSync($user->id, '2026-07-16');
+
+    $newActivity = Activity::query()->whereKeyNot($bookedActivity->id)->sole();
+    expect($newActivity->started_at->toDateTimeString())->toBe('2026-07-16 10:05:00')
+        ->and($newActivity->ended_at->toDateTimeString())->toBe('2026-07-16 10:30:00')
+        ->and($newActivity->events->pluck('id')->all())->toBe([$laterEvent->id])
+        ->and($bookedActivity->events->pluck('id')->all())->toBe([$bookedEvent->id]);
+});

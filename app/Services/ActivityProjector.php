@@ -62,7 +62,7 @@ class ActivityProjector
         /** @var Collection<int, Event> $unclaimed */
         $unclaimed = collect();
 
-        foreach ($observedEvents as $event) {
+        foreach ($observedEvents->reject(fn (Event $event) => $this->isAlreadyBooked($event)) as $event) {
             $customerId = $this->customerId($event);
 
             if ($customerId === null) {
@@ -127,7 +127,7 @@ class ActivityProjector
         $plannedActivities = collect();
 
         foreach ($this->plannedEvents as $event) {
-            if ($this->isMeasuredByAttendedCall($event, $observedEvents)) {
+            if ($this->isAlreadyBooked($event) || $this->isMeasuredByAttendedCall($event, $observedEvents)) {
                 continue;
             }
 
@@ -135,7 +135,13 @@ class ActivityProjector
             $otherPlansOfCustomer = $plannedActivities
                 ->reject(fn (Activity $other) => $this->isOtherCustomer($activity->customer_id, $other->customer_id));
 
-            $plannedActivities->push(...$this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer)));
+            $parts = $this->subtractClaimedTime($activity, $this->entries, $this->activities->concat($otherPlansOfCustomer));
+
+            foreach ($parts as $part) {
+                if ($part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES) {
+                    $plannedActivities->push($part);
+                }
+            }
         }
 
         $this->activities->push(...$plannedActivities);
@@ -371,6 +377,12 @@ class ActivityProjector
             && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $claim) => $claim !== $activity && $claim !== $other
                 && ! $this->isOtherCustomer($activity->customer_id, $claim->customer_id)
                 && $claim->started_at->lt($gapEnd) && $claim->ended_at->gt($gapStart)));
+    }
+
+    private function isAlreadyBooked(Event $event): bool
+    {
+        return $this->entries->contains(fn (Entry $entry) => collect($entry->entrySuggestion?->activities)
+            ->contains(fn (Activity $booked) => $booked->events->contains('id', $event->id)));
     }
 
     private function budgetsAreCompatible(?int $budgetId, ?int $otherBudgetId): bool
