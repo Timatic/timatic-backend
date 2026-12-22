@@ -74,20 +74,26 @@ it('stores every session of the user in a call, named after its calendar item', 
         && $request->resolveEndpoint() === '/conferenceRecords/sync/participants/me/participantSessions');
 });
 
-it('stores a call without a title when the user did not connect their calendar', function () {
+it('names a call after the other participants when the user did not connect their calendar', function () {
     $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
 
     MockClient::global([
         ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
-        ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222']]]]),
+        ListParticipantsRequest::class => MockResponse::make(['participants' => [
+            ['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222', 'displayName' => 'Me']],
+            ['name' => 'conferenceRecords/sync/participants/colleague', 'signedinUser' => ['user' => 'users/111', 'displayName' => 'Anna']],
+            ['name' => 'conferenceRecords/sync/participants/guest', 'anonymousUser' => ['displayName' => 'Bob']],
+            ['name' => 'conferenceRecords/sync/participants/guest-rejoined', 'anonymousUser' => ['displayName' => 'Bob']],
+            ['name' => 'conferenceRecords/sync/participants/phone', 'phoneUser' => ['displayName' => 'Carol']],
+        ]]),
         ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [['startTime' => '2026-12-14T09:02:00Z', 'endTime' => '2026-12-14T09:20:00Z']]]),
         GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
     ]);
 
     SyncUserMeetCallsJob::dispatch($connection);
 
-    expect(Event::sole()->title)->toBeNull()
+    expect(Event::sole()->title)->toBe('Meet with Anna, Bob and Carol')
         ->and(Event::sole()->external_id)->toBe('abc-defg-hij');
 });
 

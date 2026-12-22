@@ -34,16 +34,16 @@ class StoreMeetCallJob implements ShouldQueue
         $call = $this->attendedCall();
         $calendarEvents = $meetCallService->fetchCalendarEvents($this->userId, $this->startedAt, $this->endedAt);
 
-        $meetCallService->storeCall($this->userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents), $this->title);
+        $meetCallService->storeCall($this->userId, $call, $meetCallService->findCalendarEvent($call, $calendarEvents));
     }
 
     public function failed(): void
     {
-        app(MeetCallService::class)->storeCall($this->userId, $this->attendedCall(), null, $this->title);
+        app(MeetCallService::class)->storeCall($this->userId, $this->attendedCall(), null);
     }
 
     private function attendedCall(): AttendedCall
     {
-        return new AttendedCall($this->meetingCode, collect([new ParticipantSession($this->startedAt, $this->endedAt)]));
+        return new AttendedCall($this->meetingCode, collect([new ParticipantSession($this->startedAt, $this->endedAt)]), title: $this->title);
     }
 }

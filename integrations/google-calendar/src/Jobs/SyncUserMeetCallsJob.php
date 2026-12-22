@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Saloon\Exceptions\Request\RequestException;
 use Saloon\Exceptions\Request\Statuses\ForbiddenException;
@@ -96,8 +97,8 @@ class SyncUserMeetCallsJob implements ShouldQueue
     private function fetchAttendedCall(ConferenceRecord $conferenceRecord, GoogleMeetConnection $connection, MeetConnector $connector): ?AttendedCall
     {
         try {
-            $participant = $connector->paginate(new ListParticipantsRequest($conferenceRecord->name))->collect()
-                ->first(fn (Participant $participant): bool => $participant->googleUserId === $connection->google_user_id);
+            $participants = $connector->paginate(new ListParticipantsRequest($conferenceRecord->name))->collect()->collect();
+            $participant = $participants->first(fn (Participant $participant): bool => $participant->googleUserId === $connection->google_user_id);
 
             if ($participant === null) {
                 return null;
@@ -118,7 +119,17 @@ class SyncUserMeetCallsJob implements ShouldQueue
             return null;
         }
 
-        return new AttendedCall($meetingCode, $sessions, $conferenceRecord->name);
+        return new AttendedCall($meetingCode, $sessions, $conferenceRecord->name, $this->titleOf($participants->reject(fn (Participant $other): bool => $other === $participant)));
+    }
+
+    /** @param Collection<int, Participant> $others */
+    private function titleOf(Collection $others): ?string
+    {
+        $names = $others->pluck('displayName')->filter()->unique();
+
+        return $names->isEmpty()
+            ? null
+            : (string) __('google_calendar::google_meet.call_title', ['names' => $names->join(', ', __('google_calendar::google_meet.call_title_last_separator'))]);
     }
 
     private function isAccessRefused(RequestException $exception): bool

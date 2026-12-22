@@ -64,9 +64,9 @@ class MeetCallService
             ->first();
     }
 
-    public function storeCall(int $userId, AttendedCall $call, ?CalendarEvent $calendarEvent, ?string $fallbackTitle = null): void
+    public function storeCall(int $userId, AttendedCall $call, ?CalendarEvent $calendarEvent): void
     {
-        $title = $calendarEvent->title ?? $fallbackTitle;
+        $title = $calendarEvent->title ?? $call->title;
         $ticket = $calendarEvent === null
             ? null
             : $this->ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');

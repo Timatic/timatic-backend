@@ -26,12 +26,13 @@ class ListParticipantsRequest extends Request implements Paginatable
     /** @return Collection<int, Participant> */
     public function createDtoFromResponse(Response $response): Collection
     {
-        /** @var list<array{name: string, signedinUser?: array{user: string}}> $participants */
+        /** @var list<array{name: string, signedinUser?: array{user: string, displayName?: string}, anonymousUser?: array{displayName?: string}, phoneUser?: array{displayName?: string}}> $participants */
         $participants = $response->json('participants') ?? [];
 
         return new Collection($participants)->map(fn (array $participant): Participant => new Participant(
             name: $participant['name'],
             googleUserId: isset($participant['signedinUser']) ? Str::after($participant['signedinUser']['user'], 'users/') : null,
+            displayName: ($participant['signedinUser'] ?? $participant['anonymousUser'] ?? $participant['phoneUser'] ?? [])['displayName'] ?? null,
         ));
     }
 }
