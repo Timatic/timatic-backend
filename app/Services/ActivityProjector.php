@@ -51,8 +51,8 @@ class ActivityProjector
 
         [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
 
-        /** @var Collection<int, Event> $eventsWithoutNeighbour */
-        $eventsWithoutNeighbour = collect();
+        /** @var Collection<int, Event> $eventsWithoutActivity */
+        $eventsWithoutActivity = collect();
 
         foreach ($observedEvents->reject(fn (Event $event) => $this->isAlreadyBooked($event)) as $event) {
             $customerId = $this->customerId($event);
@@ -72,7 +72,7 @@ class ActivityProjector
                 if ($match) {
                     $this->appendEventToActivity($match, $event);
                 } else {
-                    $eventsWithoutNeighbour->push($event);
+                    $eventsWithoutActivity->push($event);
                 }
 
                 continue;
@@ -91,7 +91,7 @@ class ActivityProjector
             }
         }
 
-        foreach ($eventsWithoutNeighbour as $event) {
+        foreach ($eventsWithoutActivity as $event) {
             $customerId = $this->customerId($event);
             $match = $this->findChainableActivity($event,
                 fn (Activity $a) => $a->customer_id === $customerId
@@ -181,7 +181,7 @@ class ActivityProjector
 
     private function isPlanned(Activity $activity): bool
     {
-        return $activity->events->first()?->eventType?->is_planned === true;
+        return $activity->events->every(fn (Event $event) => $event->eventType?->is_planned === true);
     }
 
     /**
@@ -301,9 +301,9 @@ class ActivityProjector
 
         return ! $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
             && $entry->started_at->lt($unionEnd) && $entry->ended_at->gt($unionStart))
-            && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $inBetween) => $inBetween !== $activity && $inBetween !== $other
-                && ! $this->isOtherCustomer($activity->customer_id, $inBetween->customer_id)
-                && $inBetween->started_at->lt($gapEnd) && $inBetween->ended_at->gt($gapStart)));
+            && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $inBetweenActivity) => $inBetweenActivity !== $activity && $inBetweenActivity !== $other
+                && ! $this->isOtherCustomer($activity->customer_id, $inBetweenActivity->customer_id)
+                && $inBetweenActivity->started_at->lt($gapEnd) && $inBetweenActivity->ended_at->gt($gapStart)));
     }
 
     private function isAlreadyBooked(Event $event): bool

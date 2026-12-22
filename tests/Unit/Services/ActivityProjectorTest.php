@@ -1318,7 +1318,7 @@ test('a Claude Code session for one customer and a review for another customer b
         ->and($activities[1]->events->all())->toBe([$commented, $approved]);
 });
 
-test('a booked entry only cuts activities of its own customer', function () {
+test('a booked entry only claims time from activities of its own customer', function () {
     $session = new Event([
         'user_id' => 1,
         'customer_id' => 'customerX',
