@@ -1,8 +1,5 @@
 <?php
 
-use App\Models\Activity;
-use App\Models\Entry;
-use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
