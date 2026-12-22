@@ -7,20 +7,12 @@ use App\Models\Activity;
 use App\Models\Entry;
 use App\Models\Event;
 use Carbon\Carbon;
-use Carbon\CarbonInterface;
 use Closure;
-use DateTimeImmutable;
 use Illuminate\Support\Collection;
-use Spatie\Period\Boundaries;
-use Spatie\Period\Period;
-use Spatie\Period\PeriodCollection;
-use Spatie\Period\Precision;
 
 class ActivityProjector
 {
     private const CHAIN_GAP_MINUTES = 15;
-
-    private const SLOT_MINUTES = 5;
 
     private const MEETING_MARGIN_MINUTES = 30;
 
@@ -119,7 +111,7 @@ class ActivityProjector
             }
         }
 
-        return $this->activities->each(fn (Activity $activity) => $this->roundToSlots($activity));
+        return $this->activities->each(fn (Activity $activity) => $activity->roundToSlots());
     }
 
     /**
@@ -134,33 +126,14 @@ class ActivityProjector
             && $event->ended_at->gte($plannedEvent->effectiveStart()->copy()->subMinutes(self::MEETING_MARGIN_MINUTES)));
     }
 
-    /**
-     * Rounding happens last so chaining and overlap work on the real times. A short activity grows
-     * to at least one slot instead of rounding away, even when that overlaps a neighbour.
-     */
-    private function roundToSlots(Activity $activity): void
-    {
-        $start = $activity->started_at->roundMinutes(self::SLOT_MINUTES);
-        $end = $activity->ended_at->roundMinutes(self::SLOT_MINUTES);
-
-        if ($start->diffInMinutes($end) < self::SLOT_MINUTES) {
-            $start = $activity->started_at->floorMinutes(self::SLOT_MINUTES);
-            $end = $activity->ended_at->ceilMinutes(self::SLOT_MINUTES)->max($start->copy()->addMinutes(self::SLOT_MINUTES));
-        }
-
-        $activity->started_at = $start;
-        $activity->ended_at = $end;
-    }
-
     private function createActivity(Event $event): void
     {
         $newActivity = $this->activityFromEvent($event);
         $newActivityPartsWithoutOverlap = $this->reduceOverlap($newActivity);
 
         if ($this->isPlanned($newActivity)) {
-            $this->activities->push(...array_filter(
-                $newActivityPartsWithoutOverlap,
-                fn (Activity $part) => $part->started_at->diffInMinutes($part->ended_at) > self::SLOT_MINUTES,
+            $this->activities->push(...$newActivityPartsWithoutOverlap->filter(
+                fn (Activity $part) => $part->started_at->diffInMinutes($part->ended_at) > Activity::SLOT_MINUTES,
             ));
 
             return;
@@ -176,7 +149,7 @@ class ActivityProjector
         // the same customer that covers it.
         $customerId = $this->customerId($event);
 
-        if ($newActivityPartsWithoutOverlap === [] && $customerId !== null) {
+        if ($newActivityPartsWithoutOverlap->isEmpty() && $customerId !== null) {
             $this->activities
                 ->first(fn (Activity $activity) => $activity->customer_id === $customerId
                     && $activity->started_at->lt($event->ended_at)
@@ -186,12 +159,11 @@ class ActivityProjector
     }
 
     /**
-     * @return array<int, Activity>
+     * @return Collection<int, Activity>
      */
-    private function reduceOverlap(Activity $activity): array
+    private function reduceOverlap(Activity $activity): Collection
     {
-        return $this->subtractClaimedTime(
-            $activity,
+        return $activity->cutAround(
             $this->entries->reject(fn (Entry $entry) => ! $this->isPlanned($activity) && $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
             $this->activities->reject(fn (Activity $other) => $this->mayRunAlongside($activity, $other)),
         );
@@ -206,48 +178,6 @@ class ActivityProjector
     private function isPlanned(Activity $activity): bool
     {
         return $activity->events->first()?->eventType?->is_planned === true;
-    }
-
-    /**
-     * @param  Collection<int, Entry>  $entries
-     * @param  Collection<int, Activity>  $activities
-     * @return array<int, Activity>
-     */
-    private function subtractClaimedTime(Activity $activity, Collection $entries, Collection $activities): array
-    {
-        $claimed = new PeriodCollection(
-            ...$entries->map(fn (Entry $entry) => $this->period($entry->started_at, $entry->ended_at))->all(),
-            ...$activities->map(fn (Activity $other) => $this->period($other->started_at, $other->ended_at))->all(),
-        );
-
-        $activityPeriod = $this->period($activity->started_at, $activity->ended_at);
-        $segments = PeriodCollection::make($activityPeriod)->subtract($claimed);
-
-        if ($segments->isEmpty()) {
-            return [];
-        }
-
-        if ($segments->count() === 1) {
-            $activity->started_at = Carbon::instance($segments[0]->start());
-            $activity->ended_at = Carbon::instance($segments[0]->end());
-
-            return [$activity];
-        }
-
-        $parts = [];
-        foreach ($segments as $segment) {
-            $partialActivity = $activity->replicate(except: ['started_at', 'ended_at']);
-            $partialActivity->started_at = Carbon::instance($segment->start());
-            $partialActivity->ended_at = Carbon::instance($segment->end());
-
-            $events = $activity->events->filter(
-                fn (Event $event) => $event->effectiveStart()->lt($segment->end()) && $event->ended_at->gt($segment->start())
-            );
-            $partialActivity->setRelation('events', $events);
-            $parts[] = $partialActivity;
-        }
-
-        return $parts;
     }
 
     /**
@@ -462,15 +392,5 @@ class ActivityProjector
             ->where('externalId', $event->external_id)
             ->sortByDesc('startedAt')
             ->first();
-    }
-
-    private function period(CarbonInterface $start, CarbonInterface $end): Period
-    {
-        return new Period(
-            DateTimeImmutable::createFromInterface($start),
-            DateTimeImmutable::createFromInterface($end),
-            Precision::SECOND(),
-            Boundaries::EXCLUDE_END(),
-        );
     }
 }

@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Events\CreatingActivity;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Database\Factories\ActivityFactory;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -12,6 +14,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Collection;
+use Spatie\Period\Boundaries;
+use Spatie\Period\Period;
+use Spatie\Period\PeriodCollection;
+use Spatie\Period\Precision;
 
 /**
  * @property int $id
@@ -41,6 +47,8 @@ class Activity extends Model
     use MassPrunable;
 
     public const RETENTION_DAYS = 30;
+
+    public const SLOT_MINUTES = 5;
 
     protected $fillable = [
         'started_at',
@@ -90,5 +98,66 @@ class Activity extends Model
     public function entrySuggestion(): BelongsTo
     {
         return $this->belongsTo(EntrySuggestion::class);
+    }
+
+    /**
+     * @param  Collection<int, Entry>  $entries
+     * @param  Collection<int, Activity>  $activities
+     * @return Collection<int, Activity>
+     */
+    public function cutAround(Collection $entries, Collection $activities): Collection
+    {
+        $claimed = new PeriodCollection(
+            ...$entries->map(fn (Entry $entry) => self::period($entry->started_at, $entry->ended_at))->all(),
+            ...$activities->map(fn (Activity $other) => self::period($other->started_at, $other->ended_at))->all(),
+        );
+
+        $segments = PeriodCollection::make(self::period($this->started_at, $this->ended_at))->subtract($claimed);
+
+        /** @var Collection<int, Activity> $parts */
+        $parts = new Collection;
+
+        if ($segments->count() === 1) {
+            $this->started_at = Carbon::instance($segments[0]->start());
+            $this->ended_at = Carbon::instance($segments[0]->end());
+
+            return $parts->push($this);
+        }
+
+        foreach ($segments as $segment) {
+            $part = $this->replicate(except: ['started_at', 'ended_at']);
+            $part->started_at = Carbon::instance($segment->start());
+            $part->ended_at = Carbon::instance($segment->end());
+            $part->setRelation('events', $this->events->filter(
+                fn (Event $event) => $event->effectiveStart()->lt($segment->end()) && $event->ended_at->gt($segment->start())
+            ));
+            $parts->push($part);
+        }
+
+        return $parts;
+    }
+
+    public function roundToSlots(): void
+    {
+        $start = $this->started_at->roundMinutes(self::SLOT_MINUTES);
+        $end = $this->ended_at->roundMinutes(self::SLOT_MINUTES);
+
+        if ($start->diffInMinutes($end) < self::SLOT_MINUTES) {
+            $start = $this->started_at->floorMinutes(self::SLOT_MINUTES);
+            $end = $this->ended_at->ceilMinutes(self::SLOT_MINUTES)->max($start->copy()->addMinutes(self::SLOT_MINUTES));
+        }
+
+        $this->started_at = $start;
+        $this->ended_at = $end;
+    }
+
+    private static function period(CarbonInterface $start, CarbonInterface $end): Period
+    {
+        return new Period(
+            DateTimeImmutable::createFromInterface($start),
+            DateTimeImmutable::createFromInterface($end),
+            Precision::SECOND(),
+            Boundaries::EXCLUDE_END(),
+        );
     }
 }
