@@ -7,10 +7,11 @@ namespace Timatic\GoogleCalendar\Http\Controllers;
 use Dedoc\Scramble\Attributes\ExcludeRouteFromDocs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Redirect;
+use Timatic\GoogleCalendar\Commands\SyncGoogleMeetCommand;
 use Timatic\GoogleCalendar\Exceptions\GoogleConnectionFailedException;
 use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
-use Timatic\GoogleCalendar\Jobs\SyncUserMeetCallsJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\OAuthService;
@@ -43,7 +44,7 @@ class CallbackController
                 }
 
                 if ($connection instanceof GoogleMeetConnection) {
-                    SyncUserMeetCallsJob::dispatch($connection, $since);
+                    Artisan::queue(SyncGoogleMeetCommand::class, ['--user' => $connection->user_id, '--since' => $since->toIso8601String()]);
                 }
             } catch (GoogleConnectionFailedException $exception) {
                 report($exception);

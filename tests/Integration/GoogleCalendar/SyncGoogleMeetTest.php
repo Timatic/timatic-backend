@@ -6,12 +6,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Saloon\Exceptions\Request\RequestException;
+use Saloon\Exceptions\Request\Statuses\ForbiddenException;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\PendingRequest;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
-use Timatic\GoogleCalendar\Jobs\SyncUserMeetCallsJob;
+use Timatic\GoogleCalendar\Jobs\StoreMeetCallJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\Requests\GetSpaceRequest;
@@ -54,14 +55,14 @@ it('stores every session of the user in a call, named after its calendar item', 
         ]]]),
     ]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     $events = Event::orderBy('started_at')->get();
 
     expect($events)->toHaveCount(2)
         ->and($events->pluck('user_id')->unique()->all())->toEqual([$connection->user_id])
-        ->and($events->pluck('source_id')->unique()->all())->toBe([SyncUserMeetCallsJob::SOURCE_ID])
-        ->and($events->pluck('event_type_id')->unique()->all())->toBe([SyncUserMeetCallsJob::EVENT_TYPE_MEETING_ATTENDED])
+        ->and($events->pluck('source_id')->unique()->all())->toBe([StoreMeetCallJob::SOURCE_ID])
+        ->and($events->pluck('event_type_id')->unique()->all())->toBe([StoreMeetCallJob::EVENT_TYPE_MEETING_ATTENDED])
         ->and($events->pluck('external_id')->unique()->all())->toBe(['abc-defg-hij'])
         ->and($events->pluck('title')->unique()->all())->toBe(['Weekly sync'])
         ->and($events->map(fn (Event $event): string => $event->started_at->toIso8601ZuluString())->all())->toBe(['2026-12-14T09:02:00Z', '2026-12-14T09:40:00Z'])
@@ -90,7 +91,7 @@ it('names a call after the other participants when the user did not connect thei
         GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
     ]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     expect(Event::sole()->title)->toBe('Meet with Anna, Bob and Carol')
         ->and(Event::sole()->external_id)->toBe('abc-defg-hij');
@@ -119,7 +120,7 @@ it('stores a call without a title when its calendar item is private', function (
         ]]]),
     ]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     expect(Event::sole()->title)->toBeNull();
 });
@@ -143,8 +144,8 @@ it('does not ask google again about a call it already stored', function () {
         ]]]),
     ]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     expect(Event::count())->toBe(1);
     $mockClient->assertSentCount(2, ListConferenceRecordsRequest::class);
@@ -160,7 +161,7 @@ it('skips a call the user organised but never joined', function () {
         ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/colleague', 'signedinUser' => ['user' => 'users/111']]]]),
     ]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     expect(Event::count())->toBe(0);
 });
@@ -180,7 +181,7 @@ it('stores the calls on every page, also when google refuses one of them', funct
         GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
     ]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     expect(Event::sole()->meta_data)->toBe(['conferenceRecord' => 'conferenceRecords/sync']);
 });
@@ -190,7 +191,7 @@ it('drops the connection when google no longer gives access to the calls', funct
 
     MockClient::global([ListConferenceRecordsRequest::class => MockResponse::make(['error' => $error], $status)]);
 
-    SyncUserMeetCallsJob::dispatch($connection);
+    $this->artisan('google-meet:sync')->assertSuccessful();
 
     expect(GoogleMeetConnection::count())->toBe(0);
 })->with([
@@ -198,15 +199,24 @@ it('drops the connection when google no longer gives access to the calls', funct
     'scope not granted' => [403, ['status' => 'PERMISSION_DENIED', 'details' => [['reason' => 'ACCESS_TOKEN_SCOPE_INSUFFICIENT']]]],
 ]);
 
-it('keeps the connection when the meet api is not enabled', function () {
-    $connection = GoogleMeetConnection::factory()->create();
+it('keeps the connection when the meet api is not enabled, and syncs the other users', function () {
+    Exceptions::fake();
+    Queue::fake([StoreMeetCallJob::class]);
+    $connections = GoogleMeetConnection::factory()->count(2)->create();
+    $listings = [
+        MockResponse::make(['error' => ['status' => 'PERMISSION_DENIED', 'details' => [['reason' => 'SERVICE_DISABLED']]]], 403),
+        MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
+    ];
 
-    MockClient::global([
-        ListConferenceRecordsRequest::class => MockResponse::make(['error' => ['status' => 'PERMISSION_DENIED', 'details' => [['reason' => 'SERVICE_DISABLED']]]], 403),
-    ]);
+    MockClient::global([ListConferenceRecordsRequest::class => function () use (&$listings): MockResponse {
+        return array_shift($listings);
+    }]);
 
-    expect(fn () => SyncUserMeetCallsJob::dispatchSync($connection))->toThrow(RequestException::class)
-        ->and(GoogleMeetConnection::count())->toBe(1);
+    $this->artisan('google-meet:sync')->assertSuccessful();
+
+    expect(GoogleMeetConnection::count())->toBe(2);
+    Exceptions::assertReported(ForbiddenException::class);
+    Queue::assertPushed(StoreMeetCallJob::class, 1);
 });
 
 it('fails, so it runs again, when google limits the requests halfway', function () {
@@ -217,7 +227,7 @@ it('fails, so it runs again, when google limits the requests halfway', function 
         ListParticipantsRequest::class => MockResponse::make(['error' => ['status' => 'RESOURCE_EXHAUSTED']], 429),
     ]);
 
-    expect(fn () => SyncUserMeetCallsJob::dispatchSync($connection))->toThrow(RequestException::class);
+    expect(fn () => StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/sync', 'spaces/sync'))->toThrow(RequestException::class);
 });
 
 it('stores every session of a call when storing one of them failed the first time', function () {
@@ -240,54 +250,49 @@ it('stores every session of a call when storing one of them failed the first tim
         throw_if(++$attempts === 2, RuntimeException::class, 'The database is gone.');
     });
 
-    expect(fn () => SyncUserMeetCallsJob::dispatchSync($connection))->toThrow(RuntimeException::class)
+    expect(fn () => StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/sync', 'spaces/sync'))->toThrow(RuntimeException::class)
         ->and(Event::count())->toBe(0);
     Queue::assertNotPushed(RebuildUserDay::class);
 
-    SyncUserMeetCallsJob::dispatchSync($connection);
+    StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/sync', 'spaces/sync');
 
     expect(Event::count())->toBe(2);
 });
 
 it('holds a call back until its calendar is in reach again', function () {
-    $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
     GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
 
     MockClient::global([
-        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
-        ListEventsRequest::class => MockResponse::make(['error' => ['message' => 'Backend Error']], 500),
-    ]);
-
-    $lastTry = new SyncUserMeetCallsJob($connection)->withFakeQueueInteractions();
-    $lastTry->job->attempts = 3;
-
-    expect(fn () => app()->call([$lastTry, 'handle']))->toThrow(RequestException::class)
-        ->and(Event::count())->toBe(0);
-});
-
-it('does not name a call after another occurrence with the same meeting code', function () {
-    $this->travelTo('2026-12-14 12:00:00');
-    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
-    GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
-
-    MockClient::global([
-        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/sync', 'space' => 'spaces/sync']]]),
         ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222']]]]),
         ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [['startTime' => '2026-12-14T09:02:00Z', 'endTime' => '2026-12-14T09:20:00Z']]]),
         GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
-        ListEventsRequest::class => MockResponse::make(['items' => [[
-            'id' => 'weekly-sync',
-            'summary' => 'Weekly sync',
-            'start' => ['dateTime' => '2026-12-07T09:00:00Z'],
-            'end' => ['dateTime' => '2026-12-07T10:00:00Z'],
-            'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
-        ]]]),
+        ListEventsRequest::class => MockResponse::make(['error' => ['message' => 'Backend Error']], 500),
     ]);
 
-    SyncUserMeetCallsJob::dispatchSync($connection, now()->subDays(30)->toImmutable());
+    expect(fn () => StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/sync', 'spaces/sync'))->toThrow(RequestException::class)
+        ->and(Event::count())->toBe(0);
+});
 
-    expect(Event::sole()->title)->toBeNull();
+it('asks the calendar only for items around the time of the call, so another occurrence is no match', function () {
+    $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
+    GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
+
+    $mockClient = MockClient::global([
+        ListParticipantsRequest::class => MockResponse::make(['participants' => [['name' => 'conferenceRecords/sync/participants/me', 'signedinUser' => ['user' => 'users/222']]]]),
+        ListParticipantSessionsRequest::class => MockResponse::make(['participantSessions' => [
+            ['startTime' => '2026-12-14T09:02:00Z', 'endTime' => '2026-12-14T09:20:00Z'],
+            ['startTime' => '2026-12-14T09:40:00Z', 'endTime' => '2026-12-14T09:58:00Z'],
+        ]]),
+        GetSpaceRequest::class => MockResponse::make(['meetingCode' => 'abc-defg-hij']),
+        ListEventsRequest::class => MockResponse::make(['items' => []]),
+    ]);
+
+    StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/sync', 'spaces/sync');
+
+    $mockClient->assertSent(fn (Request $request, Response $response): bool => $request instanceof ListEventsRequest
+        && $response->getPendingRequest()->query()->get('timeMin') === '2026-12-14T08:32:00+00:00'
+        && $response->getPendingRequest()->query()->get('timeMax') === '2026-12-14T10:28:00+00:00');
 });
 
 it('reports a call google refuses once a day', function () {
@@ -295,12 +300,11 @@ it('reports a call google refuses once a day', function () {
     $connection = GoogleMeetConnection::factory()->create();
 
     MockClient::global([
-        ListConferenceRecordsRequest::class => MockResponse::make(['conferenceRecords' => [['name' => 'conferenceRecords/refused', 'space' => 'spaces/refused']]]),
         ListParticipantsRequest::class => MockResponse::make(['error' => ['status' => 'PERMISSION_DENIED']], 403),
     ]);
 
-    SyncUserMeetCallsJob::dispatchSync($connection);
-    SyncUserMeetCallsJob::dispatchSync($connection);
+    StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/refused', 'spaces/refused');
+    StoreMeetCallJob::dispatchSync($connection, 'conferenceRecords/refused', 'spaces/refused');
 
     Exceptions::assertReportedCount(1);
 });

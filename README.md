@@ -115,6 +115,13 @@ php artisan google-calendar:sync --since=2026-11-27
 
 ### Fetch missed Google Meet calls
 
+Every call is stored by a job of its own. A call that failed, for instance because the calendar
+was out of reach, is a failed job that can be retried:
+
+```bash
+php artisan queue:retry all
+```
+
 The scheduled sync looks back a day. Fetch the calls it missed in a longer outage; Google keeps
 them for 30 days:
 
