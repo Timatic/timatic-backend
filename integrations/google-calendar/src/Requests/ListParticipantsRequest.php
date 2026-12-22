@@ -32,7 +32,7 @@ class ListParticipantsRequest extends Request implements Paginatable
         return new Collection($participants)->map(fn (array $participant): Participant => new Participant(
             name: $participant['name'],
             googleUserId: isset($participant['signedinUser']) ? Str::after($participant['signedinUser']['user'], 'users/') : null,
-            displayName: ($participant['signedinUser'] ?? $participant['anonymousUser'] ?? $participant['phoneUser'] ?? [])['displayName'] ?? null,
+            displayName: $participant['signedinUser']['displayName'] ?? $participant['anonymousUser']['displayName'] ?? $participant['phoneUser']['displayName'] ?? null,
         ));
     }
 }

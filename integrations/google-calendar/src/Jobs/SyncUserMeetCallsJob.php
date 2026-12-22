@@ -160,7 +160,9 @@ class SyncUserMeetCallsJob implements ShouldQueue
             return null;
         }
 
-        return new AttendedCall($meetingCode, $sessions, $conferenceRecord->name, $this->titleOf($participants->reject(fn (Participant $other): bool => $other === $participant)));
+        $otherParticipants = $participants->reject(fn (Participant $other): bool => $other === $participant);
+
+        return new AttendedCall($meetingCode, $sessions, $conferenceRecord->name, $this->titleOf($otherParticipants));
     }
 
     /** @param Collection<int, Participant> $others */
@@ -168,9 +170,13 @@ class SyncUserMeetCallsJob implements ShouldQueue
     {
         $names = $others->pluck('displayName')->filter()->unique();
 
-        return $names->isEmpty()
-            ? null
-            : (string) __('google_calendar::google_meet.call_title', ['names' => $names->join(', ', __('google_calendar::google_meet.call_title_last_separator'))]);
+        if ($names->isEmpty()) {
+            return null;
+        }
+
+        $lastSeparator = (string) __('google_calendar::google_meet.call_title_last_separator');
+
+        return (string) __('google_calendar::google_meet.call_title', ['names' => $names->join(', ', $lastSeparator)]);
     }
 
     /** @return Collection<int, CalendarEvent> */

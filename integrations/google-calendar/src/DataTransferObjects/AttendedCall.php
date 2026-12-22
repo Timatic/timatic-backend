@@ -14,7 +14,7 @@ readonly class AttendedCall
         public string $meetingCode,
         public Collection $sessions,
         public string $conferenceRecord,
-        public ?string $title = null,
+        public ?string $title,
     ) {}
 
     public function startedAt(): CarbonImmutable
