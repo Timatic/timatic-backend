@@ -32,6 +32,7 @@
         "spatie/laravel-permission": "^6.17",
         "spatie/laravel-query-builder": "^6.3",
         "spatie/period": "^2.4",
+        "timatic/azure-devops-integration": "1.0.0",
         "timatic/bitbucket-integration": "1.0.0",
         "timatic/claude-code-integration": "1.0.0",
         "timatic/exact-globe-integration": "1.0.0",
@@ -58,6 +59,10 @@
         "pestphp/pest-plugin-laravel": "^4.0"
     },
     "repositories": [
+        {
+            "type": "path",
+            "url": "integrations/azure-devops"
+        },
         {
             "type": "path",
             "url": "integrations/jira"
