@@ -105,14 +105,14 @@ class Activity extends Model
      * @param  Collection<int, Activity>  $activities
      * @return Collection<int, Activity>
      */
-    public function cutAround(Collection $entries, Collection $activities): Collection
+    public function subtractOverlapWith(Collection $entries, Collection $activities): Collection
     {
-        $claimed = new PeriodCollection(
+        $overlapping = new PeriodCollection(
             ...$entries->map(fn (Entry $entry) => self::period($entry->started_at, $entry->ended_at))->all(),
             ...$activities->map(fn (Activity $other) => self::period($other->started_at, $other->ended_at))->all(),
         );
 
-        $segments = PeriodCollection::make(self::period($this->started_at, $this->ended_at))->subtract($claimed);
+        $segments = PeriodCollection::make(self::period($this->started_at, $this->ended_at))->subtract($overlapping);
 
         /** @var Collection<int, Activity> $parts */
         $parts = new Collection;

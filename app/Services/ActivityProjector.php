@@ -167,7 +167,7 @@ class ActivityProjector
             ? $this->entries
             : $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id));
 
-        return $activity->cutAround(
+        return $activity->subtractOverlapWith(
             $entries,
             $this->activities->reject(fn (Activity $other) => $this->mayRunAlongside($activity, $other)),
         );
@@ -253,9 +253,9 @@ class ActivityProjector
         $timeOfEvent->ended_at = $event->ended_at;
         $timeOfEvent->setRelation('events', collect([$event]));
 
-        foreach ($this->reduceOverlap($timeOfEvent) as $unclaimedPart) {
-            $this->activities->push($unclaimedPart);
-            $this->mergeNeighbours($unclaimedPart);
+        foreach ($this->reduceOverlap($timeOfEvent) as $partWithoutOverlap) {
+            $this->activities->push($partWithoutOverlap);
+            $this->mergeNeighbours($partWithoutOverlap);
         }
     }
 
