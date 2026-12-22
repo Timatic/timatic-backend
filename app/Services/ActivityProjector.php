@@ -163,8 +163,12 @@ class ActivityProjector
      */
     private function reduceOverlap(Activity $activity): Collection
     {
+        $entries = $this->isPlanned($activity)
+            ? $this->entries
+            : $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id));
+
         return $activity->cutAround(
-            $this->entries->reject(fn (Entry $entry) => ! $this->isPlanned($activity) && $this->isOtherCustomer($activity->customer_id, $entry->customer_id)),
+            $entries,
             $this->activities->reject(fn (Activity $other) => $this->mayRunAlongside($activity, $other)),
         );
     }
