@@ -3,10 +3,13 @@
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Tests\Concerns\LoginUser;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\RevokeTokenRequest;
+
+uses(LoginUser::class);
 
 uses(RefreshDatabase::class);
 
@@ -56,4 +59,23 @@ it('leaves the grant at google standing while the user still has another google 
 
     expect(GoogleMeetConnection::count())->toBe(0)
         ->and(GoogleCalendarConnection::count())->toBe(1);
+});
+
+it('disconnects google calendar and google meet of a user who is deleted', function () {
+    $this->loginUser(permissions: ['users.delete']);
+    $connection = GoogleCalendarConnection::factory()->create(['refresh_token' => 'test-refresh-token']);
+    GoogleMeetConnection::factory()->create(['user_id' => $connection->user_id, 'refresh_token' => 'test-refresh-token']);
+
+    $mock = MockClient::global([
+        RevokeTokenRequest::class => MockResponse::make([], 200),
+    ]);
+
+    $this->deleteJson("users/{$connection->user_id}")->assertNoContent();
+
+    $mock->assertSent(function (RevokeTokenRequest $request): bool {
+        return $request->body()->all() === ['token' => 'test-refresh-token'];
+    });
+
+    expect(GoogleCalendarConnection::count())->toBe(0)
+        ->and(GoogleMeetConnection::count())->toBe(0);
 });

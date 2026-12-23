@@ -2,6 +2,7 @@
 
 use App\Jobs\RebuildUserDay;
 use App\Models\Event;
+use App\Models\Integration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -28,6 +29,7 @@ afterEach(function () {
 });
 
 it('stores every session of the user in a call, named after its calendar item', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
     GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
@@ -75,6 +77,7 @@ it('stores every session of the user in a call, named after its calendar item', 
 });
 
 it('names a call after the other participants when the user did not connect their calendar', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
 
@@ -98,6 +101,7 @@ it('names a call after the other participants when the user did not connect thei
 });
 
 it('stores a call without a title when its calendar item is private', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
     GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
@@ -126,6 +130,7 @@ it('stores a call without a title when its calendar item is private', function (
 });
 
 it('does not ask google again about a call it already stored', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
     GoogleCalendarConnection::factory()->create(['user_id' => $connection->user_id]);
@@ -154,6 +159,7 @@ it('does not ask google again about a call it already stored', function () {
 });
 
 it('skips a call the user organised but never joined', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
 
     MockClient::global([
@@ -167,6 +173,7 @@ it('skips a call the user organised but never joined', function () {
 });
 
 it('stores the calls on every page, also when google refuses one of them', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     $this->travelTo('2026-12-14 12:00:00');
     $connection = GoogleMeetConnection::factory()->create(['google_user_id' => '222']);
 
@@ -187,6 +194,7 @@ it('stores the calls on every page, also when google refuses one of them', funct
 });
 
 it('drops the connection when google no longer gives access to the calls', function (int $status, array $error) {
+    Integration::factory()->create(['type' => 'google_meet']);
     $connection = GoogleMeetConnection::factory()->create();
 
     MockClient::global([ListConferenceRecordsRequest::class => MockResponse::make(['error' => $error], $status)]);
@@ -200,6 +208,7 @@ it('drops the connection when google no longer gives access to the calls', funct
 ]);
 
 it('keeps the connection when the meet api is not enabled, and syncs the other users', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     Exceptions::fake();
     Queue::fake([StoreMeetCallJob::class]);
     $connections = GoogleMeetConnection::factory()->count(2)->create();
@@ -310,6 +319,7 @@ it('reports a call google refuses once a day', function () {
 });
 
 it('fetches the calls since a given date to recover missed suggestions', function () {
+    Integration::factory()->create(['type' => 'google_meet']);
     GoogleMeetConnection::factory()->create();
 
     $mockClient = MockClient::global([ListConferenceRecordsRequest::class => MockResponse::make([])]);
@@ -317,4 +327,14 @@ it('fetches the calls since a given date to recover missed suggestions', functio
     $this->artisan('google-meet:sync', ['--since' => '2026-12-01'])->assertSuccessful();
 
     $mockClient->assertSent(fn (Request $request, Response $response): bool => $response->getPendingRequest()->query()->get('filter') === 'end_time>="2026-12-01T00:00:00Z"');
+});
+
+it('fetches nothing once the google meet integration is deleted', function () {
+    GoogleMeetConnection::factory()->create();
+
+    $mockClient = MockClient::global([ListConferenceRecordsRequest::class => MockResponse::make([])]);
+
+    $this->artisan('google-meet:sync')->assertSuccessful();
+
+    $mockClient->assertNothingSent();
 });
