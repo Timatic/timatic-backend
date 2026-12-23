@@ -64,7 +64,6 @@ it('returns the commits and pull request activity GitHub delivered for a ticket'
     Integration::create(['title' => 'GitHub', 'type' => 'github', 'config' => []]);
     $commit = Event::factory()->create(['source_id' => 'github', 'event_type_id' => 'commit_created', 'ticket_id' => 'EB-389', 'title' => 'fix: accept a password with spaces']);
     $pullRequest = Event::factory()->create(['source_id' => 'github', 'event_type_id' => 'pr_opened', 'ticket_id' => 'EB-389']);
-    $commitOfAgent = Event::factory()->create(['source_id' => 'github', 'event_type_id' => 'commit_created_by_agent', 'ticket_id' => 'EB-389', 'title' => 'test: log in with a password with spaces']);
     Event::factory()->create(['source_id' => 'github', 'event_type_id' => 'commit_created', 'ticket_id' => 'EB-390']);
     Event::factory()->create(['source_id' => 'github', 'event_type_id' => 'branch_created', 'ticket_id' => 'EB-389']);
 
@@ -72,8 +71,6 @@ it('returns the commits and pull request activity GitHub delivered for a ticket'
     $actions = app(GitRepositoryService::class)->findTicketActions('EB-389');
 
     // Then
-    expect($actions->pluck('id')->sort()->values()->all())->toBe(['event-'.$commit->id, 'event-'.$pullRequest->id, 'event-'.$commitOfAgent->id])
-        ->and($actions->firstWhere('id', 'event-'.$commit->id)?->text)->toBe('fix: accept a password with spaces')
-        ->and($actions->firstWhere('id', 'event-'.$commitOfAgent->id)?->text)->toBe('test: log in with a password with spaces')
-        ->and($actions->firstWhere('id', 'event-'.$commitOfAgent->id)?->kind)->toBe('commit');
+    expect($actions->pluck('id')->sort()->values()->all())->toBe(['event-'.$commit->id, 'event-'.$pullRequest->id])
+        ->and($actions->firstWhere('id', 'event-'.$commit->id)?->text)->toBe('fix: accept a password with spaces');
 });

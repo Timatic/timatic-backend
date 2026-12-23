@@ -44,12 +44,10 @@ class ActivityProjector
         $this->entries = $entries;
         $this->previousSequenceBookings = $previousSequenceBookings;
 
-        $sorted = $events
-            ->reject(fn (Event $event) => $event->eventType?->is_agent_work === true)
-            ->sort(function (Event $a, Event $b) {
-                return ((int) $a->eventType?->weight <=> (int) $b->eventType?->weight)
-                    ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
-            })->values();
+        $sorted = $events->sort(function (Event $a, Event $b) {
+            return ((int) $a->eventType?->weight <=> (int) $b->eventType?->weight)
+                ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
+        })->values();
 
         [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
 

@@ -2,7 +2,7 @@
 
 namespace Timatic\GitHub\Jobs;
 
-use App\Enums\CommitEventType;
+use App\Integrations\Git\CommitAttribution;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\User;
@@ -19,14 +19,16 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
         $knownCommits = [];
 
         foreach ($this->payload['commits'] ?? [] as $commit) {
+            if (CommitAttribution::hasAgent((string) ($commit['message'] ?? ''))) {
+                continue;
+            }
+
             if ($this->isDuplicateDelivery($commit)) {
                 continue;
             }
 
             if ($this->isKnownCommit($commit, $forced)) {
-                if (CommitEventType::ofMessage((string) ($commit['message'] ?? '')) === CommitEventType::Created) {
-                    $knownCommits[] = $commit;
-                }
+                $knownCommits[] = $commit;
 
                 continue;
             }
@@ -59,7 +61,7 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
 
         $this->createEvent(
             user: $user,
-            eventTypeId: CommitEventType::ofMessage($message)->value,
+            eventTypeId: 'commit_created',
             title: $commitTitle,
             timestamp: Carbon::parse($timestamp)->utc(),
             ticket: $this->findTicket($ticketService, ...array_filter([$message, $branchName])),
@@ -126,10 +128,9 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
             return false;
         }
 
-        $message = (string) ($commit['message'] ?? '');
-        [$commitTitle] = $this->splitCommitMessage($message);
+        [$commitTitle] = $this->splitCommitMessage((string) ($commit['message'] ?? ''));
 
-        return $this->eventExists($user, CommitEventType::ofMessage($message)->value, $commitTitle, $forced ? null : Carbon::parse($timestamp)->utc());
+        return $this->eventExists($user, 'commit_created', $commitTitle, $forced ? null : Carbon::parse($timestamp)->utc());
     }
 
     private function eventExists(User $user, string $eventTypeId, string $title, ?Carbon $timestamp): bool

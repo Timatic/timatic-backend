@@ -3,7 +3,7 @@
 namespace Timatic\Bitbucket\Jobs;
 
 use App\DataTransferObjects\Ticket;
-use App\Enums\CommitEventType;
+use App\Integrations\Git\CommitAttribution;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\GitCommitEmail;
@@ -54,14 +54,16 @@ class ProcessWebhookJob implements ShouldQueue
 
             $knownCommits = [];
             foreach ($change['commits'] ?? [] as $commit) {
+                if (CommitAttribution::hasAgent((string) ($commit['message'] ?? ''))) {
+                    continue;
+                }
+
                 if ($this->isDuplicateDelivery($commit)) {
                     continue;
                 }
 
                 if ($this->isKnownCommit($commit, $forced)) {
-                    if (CommitEventType::ofMessage((string) ($commit['message'] ?? '')) === CommitEventType::Created) {
-                        $knownCommits[] = $commit;
-                    }
+                    $knownCommits[] = $commit;
 
                     continue;
                 }
@@ -131,7 +133,7 @@ class ProcessWebhookJob implements ShouldQueue
 
         $this->createEvent(
             user: $user,
-            eventTypeId: CommitEventType::ofMessage($message)->value,
+            eventTypeId: 'commit_created',
             title: $commitTitle,
             timestamp: Carbon::parse($date)->utc(),
             ticket: $ticketService->findTicketInText(...array_filter([$message, $branchName])),
@@ -227,12 +229,11 @@ class ProcessWebhookJob implements ShouldQueue
             return false;
         }
 
-        $message = (string) ($commit['message'] ?? '');
-        [$commitTitle] = $this->splitCommitMessage($message);
+        [$commitTitle] = $this->splitCommitMessage((string) ($commit['message'] ?? ''));
 
         $timestamp = $forced ? null : Carbon::parse($date)->utc();
 
-        return $this->eventExists($user, CommitEventType::ofMessage($message)->value, $commitTitle, $timestamp);
+        return $this->eventExists($user, 'commit_created', $commitTitle, $timestamp);
     }
 
     /** @param non-empty-list<array<string, mixed>> $knownCommits */

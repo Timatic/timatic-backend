@@ -1797,29 +1797,3 @@ test('5 minutes or less left of a plan by observed work is not proposed', functi
     expect($activities->map(fn ($activity) => [$activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')])->all())
         ->toBe([['customerY', '10:05', '10:55']]);
 });
-
-test('work of an agent is no work of the user', function () {
-    $prompt = new Event([
-        'user_id' => 1,
-        'customer_id' => 'customerX',
-        'ticket_number' => 'TIC-1',
-        'event_type_id' => 'claude_prompt_submitted',
-        'started_at' => Carbon::parse('2026-07-16 16:00'),
-        'ended_at' => Carbon::parse('2026-07-16 16:30'),
-    ]);
-    $prompt->setRelation('eventType', new EventType(['id' => 'claude_prompt_submitted', 'weight' => 1]));
-    $commitOfAgent = new Event([
-        'user_id' => 1,
-        'customer_id' => 'customerX',
-        'ticket_number' => 'TIC-1',
-        'event_type_id' => 'commit_created_by_agent',
-        'ended_at' => Carbon::parse('2026-07-16 21:00'),
-    ]);
-    $commitOfAgent->setRelation('eventType', new EventType(['id' => 'commit_created_by_agent', 'weight' => 70, 'is_agent_work' => true]));
-
-    $activities = (new ActivityProjector)->project(collect([$prompt, $commitOfAgent]), collect());
-
-    expect($activities)->toHaveCount(1)
-        ->and($activities[0]->events->all())->toBe([$prompt])
-        ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 16:30'));
-});
