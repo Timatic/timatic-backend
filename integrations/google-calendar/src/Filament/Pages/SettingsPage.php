@@ -20,7 +20,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\GoogleConnection;
+use Timatic\GoogleCalendar\GoogleProduct;
 use Timatic\GoogleCalendar\OAuthService;
 
 /**
@@ -30,6 +31,8 @@ class SettingsPage extends Page implements HasTable
 {
     use InteractsWithRecord;
     use InteractsWithTable;
+
+    protected static GoogleProduct $product = GoogleProduct::Calendar;
 
     protected static string $resource = IntegrationResource::class;
 
@@ -56,16 +59,16 @@ class SettingsPage extends Page implements HasTable
                 ->label(__('google_calendar::google_calendar.settings.field_title'))
                 ->autocomplete(false)
                 ->helperText(__('integrations.title_helper')),
-            Callout::make(__('google_calendar::google_calendar.settings.callout_connect_title'))
+            Callout::make(__('google_calendar::'.static::$product->value.'.settings.callout_connect_title'))
                 ->info()
-                ->description(__('google_calendar::google_calendar.settings.callout_connect_description')),
+                ->description(__('google_calendar::'.static::$product->value.'.settings.callout_connect_description')),
         ])->statePath('data');
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(GoogleCalendarConnection::query()->with('user'))
+            ->query(static::$product->connectionClass()::query()->with('user'))
             ->columns([
                 TextColumn::make('user.full_name')
                     ->label(__('google_calendar::google_calendar.settings.column_user'))
@@ -82,10 +85,10 @@ class SettingsPage extends Page implements HasTable
                     ->label(__('google_calendar::google_calendar.settings.action_disconnect'))
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->action(fn (GoogleCalendarConnection $record) => app(OAuthService::class)->disconnect($record)),
+                    ->action(fn (GoogleConnection $record) => app(OAuthService::class)->disconnect($record)),
             ])
             ->emptyStateHeading(__('google_calendar::google_calendar.settings.empty_heading'))
-            ->emptyStateDescription(__('google_calendar::google_calendar.settings.empty_description'));
+            ->emptyStateDescription(__('google_calendar::'.static::$product->value.'.settings.empty_description'));
     }
 
     protected function getHeaderActions(): array
