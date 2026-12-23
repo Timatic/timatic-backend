@@ -29,7 +29,7 @@ use Spatie\Period\Precision;
  * @property ?string $ticket_type
  * @property ?string $title
  * @property ?string $description
- * @property ?string $customer_id
+ * @property ?int $customer_id
  * @property Carbon $started_at
  * @property Carbon $ended_at
  * @property ?bool $is_internal
@@ -72,6 +72,7 @@ class Activity extends Model
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
             'id' => 'integer',
+            'customer_id' => 'integer',
             'is_internal' => 'bool',
         ];
     }

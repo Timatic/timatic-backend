@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  * @property ?int $id
  * @property ?string $ticket_id
  * @property ?string $ticket_number
- * @property ?string $customer_id
+ * @property ?int $customer_id
  * @property ?string $user_id
  * @property ?string $date
  * @property ?string $ticket_type
@@ -55,6 +55,7 @@ class EntrySuggestion extends Model
     {
         return [
             'id' => 'integer',
+            'customer_id' => 'integer',
             'is_internal' => 'bool',
         ];
     }
