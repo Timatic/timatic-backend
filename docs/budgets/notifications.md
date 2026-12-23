@@ -9,7 +9,6 @@ The account manager of the customer and the supervisor of the budget must hear a
 ## Rules
 
 - **One-time budgets warn at 70, 90 and 100 percent; renewing budgets only at 100.** Renewing hours come back next period, so an early warning would only be noise. Tests: `mail for budget usage of one time budget is sent on 70 procent used`, `mail for budget usage of recurring budget is not sent on 70 procent used`, `mail for budget usage of recurring budget is sent on 100 procent used`.
-- **A warning is never lost for want of a recipient.** A customer without an account manager falls back to the configured account-management address. Test: `mail is sent to default mail address for unknown account manager`.
 - **The monthly overview flags a budget above 80 percent (one-time) or above 100 percent (renewing).** These differ from the warning thresholds on purpose: the overview is a heads-up, the warning an alarm. Test: `send email`.
 
 ## Where in the code
