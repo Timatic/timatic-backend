@@ -7,6 +7,7 @@ namespace Timatic\Bitbucket;
 use App\DataTransferObjects\GitRemote;
 use App\DataTransferObjects\GitRepositoryMapping;
 use App\DataTransferObjects\TicketAction;
+use App\Enums\CommitEventType;
 use App\Integrations\Git\GitProviderInterface;
 use App\Models\Event;
 use Illuminate\Support\Collection;
@@ -14,7 +15,7 @@ use Timatic\Bitbucket\Models\RepositoryMapping;
 
 final class GitProvider implements GitProviderInterface
 {
-    private const array TICKET_TIMELINE_EVENT_TYPES = ['commit_created', 'pr_approved', 'pr_changes_requested', 'pr_commented', 'pr_merged', 'pr_declined'];
+    private const array TICKET_TIMELINE_EVENT_TYPES = [CommitEventType::Created->value, CommitEventType::CreatedByAgent->value, 'pr_approved', 'pr_changes_requested', 'pr_commented', 'pr_merged', 'pr_declined'];
 
     /** @param array<string, mixed> $config */
     public function __construct(private array $config) {}
@@ -57,16 +58,20 @@ final class GitProvider implements GitProviderInterface
             ->where('ticket_id', $ticketId)
             ->whereIn('event_type_id', self::TICKET_TIMELINE_EVENT_TYPES)
             ->get()
-            ->map(fn (Event $event) => new TicketAction(
-                id: 'event-'.$event->id,
-                entryDate: $event->ended_at->toImmutable(),
-                // A pull request event stores only the pull request's title, so name what happened to it.
-                text: $event->event_type_id === 'commit_created'
-                    ? (string) $event->title
-                    : ($event->eventType->name ?? $event->event_type_id).': '.$event->title,
-                personDisplayName: $event->user?->full_name,
-                personEmail: $event->user?->email,
-                kind: $event->event_type_id === 'commit_created' ? 'commit' : 'pullRequest',
-            ));
+            ->map(function (Event $event): TicketAction {
+                $isCommit = CommitEventType::tryFrom((string) $event->event_type_id) !== null;
+
+                return new TicketAction(
+                    id: 'event-'.$event->id,
+                    entryDate: $event->ended_at->toImmutable(),
+                    // A pull request event stores only the pull request's title, so name what happened to it.
+                    text: $isCommit
+                        ? (string) $event->title
+                        : ($event->eventType->name ?? $event->event_type_id).': '.$event->title,
+                    personDisplayName: $event->user?->full_name,
+                    personEmail: $event->user?->email,
+                    kind: $isCommit ? 'commit' : 'pullRequest',
+                );
+            });
     }
 }

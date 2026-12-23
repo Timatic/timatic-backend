@@ -159,3 +159,51 @@ it('records a rebase when a forced push replays known commits with rewritten dat
         ->and(Event::where('event_type_id', 'rebase')->sole()->title)
         ->toBe('Rebased 1 commits on feature/login');
 });
+
+it('stores a commit Claude made as work of an agent', function (string $message) {
+    EventFacade::fake();
+    $user = User::factory()->create(['email' => 'dev@example.com']);
+    $payload = [
+        'ref' => 'refs/heads/feature/login',
+        'repository' => ['full_name' => 'acme/api'],
+        'commits' => [[
+            'id' => 'abc123',
+            'message' => $message,
+            'timestamp' => '2026-09-05T21:38:30+00:00',
+            'author' => ['email' => 'dev@example.com', 'username' => 'octocat'],
+        ]],
+    ];
+
+    new ProcessPushWebhookJob($payload, null)->handle(app(TicketService::class));
+
+    $event = Event::sole();
+    expect($event->event_type_id)->toBe('commit_created_by_agent')
+        ->and($event->eventType?->is_agent_work)->toBeTrue()
+        ->and($event->user_id)->toBe($user->id)
+        ->and($event->title)->toBe('fix login');
+})->with([
+    'a line with only its name' => "fix login\n\nreset the session\n\nClaude",
+    'a co-author trailer' => "fix login\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    'a squash merge that holds its commits' => "fix login\n\n* fix login\n\nClaude\n\n---------\n\nCo-authored-by: Dev <dev@example.com>",
+]);
+
+it('does not count a rebase of commits Claude made as work of the user', function () {
+    EventFacade::fake();
+    User::factory()->create(['email' => 'dev@example.com']);
+    $payload = fn (string $sha, bool $forced) => [
+        'ref' => 'refs/heads/feature/login',
+        'forced' => $forced,
+        'repository' => ['full_name' => 'acme/api'],
+        'commits' => [[
+            'id' => $sha,
+            'message' => "fix login\n\nClaude",
+            'timestamp' => '2026-09-05T21:38:30+00:00',
+            'author' => ['email' => 'dev@example.com', 'username' => 'octocat'],
+        ]],
+    ];
+    new ProcessPushWebhookJob($payload('abc123', false), null)->handle(app(TicketService::class));
+
+    new ProcessPushWebhookJob($payload('def456', true), null)->handle(app(TicketService::class));
+
+    expect(Event::query()->pluck('event_type_id')->all())->toBe(['commit_created_by_agent']);
+});

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $name
  * @property ?int $weight
  * @property ?bool $is_planned
+ * @property ?bool $is_agent_work
  * @property Collection<int, Event> $events
  */
 class EventType extends Model
@@ -30,6 +31,7 @@ class EventType extends Model
     {
         return [
             'is_planned' => 'boolean',
+            'is_agent_work' => 'boolean',
         ];
     }
 

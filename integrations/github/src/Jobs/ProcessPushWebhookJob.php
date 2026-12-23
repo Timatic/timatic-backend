@@ -2,6 +2,7 @@
 
 namespace Timatic\GitHub\Jobs;
 
+use App\Enums\CommitEventType;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\User;
@@ -23,7 +24,9 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
             }
 
             if ($this->isKnownCommit($commit, $forced)) {
-                $knownCommits[] = $commit;
+                if (CommitEventType::ofMessage((string) ($commit['message'] ?? '')) === CommitEventType::Created) {
+                    $knownCommits[] = $commit;
+                }
 
                 continue;
             }
@@ -56,7 +59,7 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
 
         $this->createEvent(
             user: $user,
-            eventTypeId: 'commit_created',
+            eventTypeId: CommitEventType::ofMessage($message)->value,
             title: $commitTitle,
             timestamp: Carbon::parse($timestamp)->utc(),
             ticket: $this->findTicket($ticketService, ...array_filter([$message, $branchName])),
@@ -123,9 +126,10 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
             return false;
         }
 
-        [$commitTitle] = $this->splitCommitMessage((string) ($commit['message'] ?? ''));
+        $message = (string) ($commit['message'] ?? '');
+        [$commitTitle] = $this->splitCommitMessage($message);
 
-        return $this->eventExists($user, 'commit_created', $commitTitle, $forced ? null : Carbon::parse($timestamp)->utc());
+        return $this->eventExists($user, CommitEventType::ofMessage($message)->value, $commitTitle, $forced ? null : Carbon::parse($timestamp)->utc());
     }
 
     private function eventExists(User $user, string $eventTypeId, string $title, ?Carbon $timestamp): bool

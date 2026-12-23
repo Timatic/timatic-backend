@@ -3,6 +3,7 @@
 namespace Timatic\Bitbucket\Jobs;
 
 use App\DataTransferObjects\Ticket;
+use App\Enums\CommitEventType;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\GitCommitEmail;
@@ -58,7 +59,9 @@ class ProcessWebhookJob implements ShouldQueue
                 }
 
                 if ($this->isKnownCommit($commit, $forced)) {
-                    $knownCommits[] = $commit;
+                    if (CommitEventType::ofMessage((string) ($commit['message'] ?? '')) === CommitEventType::Created) {
+                        $knownCommits[] = $commit;
+                    }
 
                     continue;
                 }
@@ -128,7 +131,7 @@ class ProcessWebhookJob implements ShouldQueue
 
         $this->createEvent(
             user: $user,
-            eventTypeId: 'commit_created',
+            eventTypeId: CommitEventType::ofMessage($message)->value,
             title: $commitTitle,
             timestamp: Carbon::parse($date)->utc(),
             ticket: $ticketService->findTicketInText(...array_filter([$message, $branchName])),
@@ -224,11 +227,12 @@ class ProcessWebhookJob implements ShouldQueue
             return false;
         }
 
-        [$commitTitle] = $this->splitCommitMessage((string) ($commit['message'] ?? ''));
+        $message = (string) ($commit['message'] ?? '');
+        [$commitTitle] = $this->splitCommitMessage($message);
 
         $timestamp = $forced ? null : Carbon::parse($date)->utc();
 
-        return $this->eventExists($user, 'commit_created', $commitTitle, $timestamp);
+        return $this->eventExists($user, CommitEventType::ofMessage($message)->value, $commitTitle, $timestamp);
     }
 
     /** @param non-empty-list<array<string, mixed>> $knownCommits */
