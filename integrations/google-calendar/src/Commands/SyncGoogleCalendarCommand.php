@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\SuggestionProvider;
 
 class SyncGoogleCalendarCommand extends Command
 {
@@ -16,8 +17,14 @@ class SyncGoogleCalendarCommand extends Command
 
     protected $description = 'Sync Google Calendar events for all connected users';
 
-    public function handle(): void
+    public function handle(SuggestionProvider $suggestionProvider): void
     {
+        if (! $suggestionProvider->isAvailable()) {
+            $this->info('The Google Calendar integration is not set up, so nothing is synced.');
+
+            return;
+        }
+
         $connections = GoogleCalendarConnection::all();
         $since = $this->option('since') === null ? null : CarbonImmutable::parse($this->option('since'));
 

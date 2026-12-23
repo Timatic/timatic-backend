@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
+use App\Models\Integration;
 use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
@@ -423,7 +424,20 @@ it('books a calendar item on the customer its attendees work for', function () {
     expect(Event::sole()->customer_id)->toEqual($customer->id);
 });
 
+it('fetches nothing once the google calendar integration is deleted', function () {
+    GoogleCalendarConnection::factory()->create();
+
+    $mock = MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => []]),
+    ]);
+
+    $this->artisan('google-calendar:sync')->assertSuccessful();
+
+    $mock->assertNothingSent();
+});
+
 it('fetches the events since a given date to recover missed suggestions', function () {
+    Integration::factory()->create(['type' => 'google_calendar']);
     GoogleCalendarConnection::factory()->create();
 
     MockClient::global([
