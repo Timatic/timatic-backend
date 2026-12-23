@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Timatic\GoogleCalendar\Commands;
 
 use App\Models\Event;
+use App\Models\Integration;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +29,12 @@ class SyncGoogleMeetCommand extends Command
 
     public function handle(OAuthService $oauthService): void
     {
+        if (Integration::query()->where('type', 'google_meet')->doesntExist()) {
+            $this->info('The Google Meet integration is not set up, so nothing is synced.');
+
+            return;
+        }
+
         $endedSince = $this->option('since') === null
             ? CarbonImmutable::now()->subHours(self::LOOKBACK_HOURS)
             : CarbonImmutable::parse($this->option('since'));

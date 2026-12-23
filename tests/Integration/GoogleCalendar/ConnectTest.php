@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Event;
+use App\Models\Integration;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -160,6 +161,7 @@ it('asks google for access to meet calls separately from the calendar', function
 
 it('stores who the user is at google and fetches the calls of the past 30 days once meet is connected', function () {
     $this->travelTo('2026-12-14 12:00:00');
+    Integration::factory()->create(['type' => 'google_meet']);
     $user = User::factory()->create();
 
     Cache::put(GoogleProduct::Meet->stateCacheKey('a-nonce'), $user->id);

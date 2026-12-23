@@ -13,7 +13,6 @@ use Timatic\GoogleCalendar\Commands\SyncGoogleCalendarCommand;
 use Timatic\GoogleCalendar\Commands\SyncGoogleMeetCommand;
 use Timatic\GoogleCalendar\Filament\Pages\MeetSettingsPage;
 use Timatic\GoogleCalendar\Filament\Pages\SettingsPage;
-use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 
 class ServiceProvider extends BaseServiceProvider
 {
@@ -51,10 +50,9 @@ class ServiceProvider extends BaseServiceProvider
 
         $this->commands([SyncGoogleCalendarCommand::class, SyncGoogleMeetCommand::class]);
 
-        User::deleted(fn (User $user) => GoogleCalendarConnection::query()
-            ->whereBelongsTo($user)
-            ->get()
-            ->each(fn (GoogleCalendarConnection $connection) => $this->app->make(OAuthService::class)->disconnect($connection)));
+        User::deleted(fn (User $user) => collect(GoogleProduct::cases())
+            ->flatMap(fn (GoogleProduct $product) => $product->connectionClass()::query()->whereBelongsTo($user)->get())
+            ->each(fn (GoogleConnection $connection) => $this->app->make(OAuthService::class)->disconnect($connection)));
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(SyncGoogleCalendarCommand::class)
