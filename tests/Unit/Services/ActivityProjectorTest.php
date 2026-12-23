@@ -10,7 +10,7 @@ use Carbon\Carbon;
 test('an event without start becomes an activity starting 15 minutes before its end', function () {
     $event = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
@@ -28,7 +28,7 @@ test('an event without start becomes an activity starting 15 minutes before its 
 test('an event with start and end becomes an activity of the same period', function () {
     $event = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -46,7 +46,7 @@ test('an event with start and end becomes an activity of the same period', funct
 test('activities round to 5 minutes and a short one grows to a whole slot', function () {
     $session = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:02'),
@@ -56,7 +56,7 @@ test('activities round to 5 minutes and a short one grows to a whole slot', func
 
     $review = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-9',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:06'),
@@ -76,7 +76,7 @@ test('same-ticket events within the chain gap merge into one activity across sou
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $first = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'source_id' => 'bitbucket',
@@ -86,7 +86,7 @@ test('same-ticket events within the chain gap merge into one activity across sou
     $first->setRelation('eventType', $eventType);
     $second = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'source_id' => 'jira',
@@ -107,7 +107,7 @@ test('same-ticket events further apart than the chain gap become separate activi
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $first = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -116,7 +116,7 @@ test('same-ticket events further apart than the chain gap become separate activi
     $first->setRelation('eventType', $eventType);
     $second = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:46'),
@@ -133,7 +133,7 @@ test('events of different customers never merge', function () {
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $first = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -142,7 +142,7 @@ test('events of different customers never merge', function () {
     $first->setRelation('eventType', $eventType);
     $second = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
@@ -153,7 +153,7 @@ test('events of different customers never merge', function () {
     $activities = (new ActivityProjector)->project(collect([$first, $second]), collect());
 
     expect($activities)->toHaveCount(2)
-        ->and($activities->pluck('customer_id')->sort()->values()->all())->toBe(['customerX', 'customerY']);
+        ->and($activities->pluck('customer_id')->sort()->values()->all())->toBe([1, 2]);
 });
 
 test('events without customer are never combined', function () {
@@ -185,7 +185,7 @@ test('events without customer are never combined', function () {
 test('a null-ticket event glues onto the preceding group of the same customer even with another event type', function () {
     $ticketed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -194,7 +194,7 @@ test('a null-ticket event glues onto the preceding group of the same customer ev
     $ticketed->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => null,
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
@@ -213,7 +213,7 @@ test('a null-ticket event glues onto the preceding group of the same customer ev
 test('adjacent events of one customer on different budgets stay separate activities', function (?string $ticketNumber) {
     $first = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 7,
         'ticket_number' => $ticketNumber,
         'event_type_id' => 'commit_created',
@@ -223,7 +223,7 @@ test('adjacent events of one customer on different budgets stay separate activit
     $first->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $second = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 8,
         'ticket_number' => $ticketNumber,
         'event_type_id' => 'commit_created',
@@ -247,7 +247,7 @@ test('adjacent events of one customer on different budgets stay separate activit
 test('work without a budget does not connect work on two different budgets', function () {
     $budgetless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => null,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
@@ -257,7 +257,7 @@ test('work without a budget does not connect work on two different budgets', fun
     $budgetless->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $onBudget7 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 7,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
@@ -267,7 +267,7 @@ test('work without a budget does not connect work on two different budgets', fun
     $onBudget7->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
     $onBudget8 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 8,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
@@ -288,7 +288,7 @@ test('work without a budget does not connect work on two different budgets', fun
 test('a ticket does not take the budget of a ticketless event that joins it', function () {
     $ticketed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => null,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
@@ -298,7 +298,7 @@ test('a ticket does not take the budget of a ticketless event that joins it', fu
     $ticketed->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 7,
         'ticket_number' => null,
         'event_type_id' => 'commit_created',
@@ -318,7 +318,7 @@ test('a null-ticket event without preceding group joins a following group of the
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => null,
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -327,7 +327,7 @@ test('a null-ticket event without preceding group joins a following group of the
     $ticketless->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 1]));
     $ticketed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:30'),
@@ -345,7 +345,7 @@ test('a null-ticket event without preceding group joins a following group of the
 test('an event joining an activity only adds the time no other work of that customer overlaps', function () {
     $commitOnFirstTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 08:55'),
@@ -354,7 +354,7 @@ test('an event joining an activity only adds the time no other work of that cust
     $commitOnFirstTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $commitOnSecondTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:25'),
@@ -363,7 +363,7 @@ test('an event joining an activity only adds the time no other work of that cust
     $commitOnSecondTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => null,
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -384,7 +384,7 @@ test('a null-ticket event between two groups goes to the preceding one', functio
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $preceding = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -393,7 +393,7 @@ test('a null-ticket event between two groups goes to the preceding one', functio
     $preceding->setRelation('eventType', $eventType);
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => null,
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
@@ -402,7 +402,7 @@ test('a null-ticket event between two groups goes to the preceding one', functio
     $ticketless->setRelation('eventType', $eventType);
     $following = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:50'),
@@ -420,7 +420,7 @@ test('a null-ticket event between two groups goes to the preceding one', functio
 test('a null-ticket event of another customer is not glued', function () {
     $ticketed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -429,7 +429,7 @@ test('a null-ticket event of another customer is not glued', function () {
     $ticketed->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => null,
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
@@ -445,7 +445,7 @@ test('a null-ticket event of another customer is not glued', function () {
 test('within one customer the higher-weight group keeps its period and the lower one is trimmed', function () {
     $light = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 00:10'),
@@ -454,7 +454,7 @@ test('within one customer the higher-weight group keeps its period and the lower
     $light->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 99]));
     $heavy = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 00:05'),
@@ -476,7 +476,7 @@ test('within one customer the higher-weight group keeps its period and the lower
 test('a group fully covered by a dominant group of the same customer hands its events to that group', function () {
     $covering = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
@@ -485,7 +485,7 @@ test('a group fully covered by a dominant group of the same customer hands its e
     $covering->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 1]));
     $covered = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 10:05'),
@@ -504,7 +504,7 @@ test('a group fully covered by a dominant group of the same customer hands its e
 test('within one customer on equal weight the earlier-starting group is dominant', function () {
     $earlier = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -513,7 +513,7 @@ test('within one customer on equal weight the earlier-starting group is dominant
     $earlier->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 5]));
     $later = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:30'),
@@ -533,7 +533,7 @@ test('within one customer a subordinate group starts after the latest dominant o
     $heavyType = new EventType(['id' => 'meeting_attended', 'weight' => 1]);
     $firstDominant = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -542,7 +542,7 @@ test('within one customer a subordinate group starts after the latest dominant o
     $firstDominant->setRelation('eventType', $heavyType);
     $secondDominant = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
@@ -551,7 +551,7 @@ test('within one customer a subordinate group starts after the latest dominant o
     $secondDominant->setRelation('eventType', $heavyType);
     $subordinate = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-3',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 10:15'),
@@ -572,7 +572,7 @@ test('shuffled input produces the same activities as chronological input', funct
         foreach ([['09:00', '09:20', 'TIC-1'], ['09:25', '09:40', 'TIC-1'], ['10:30', '11:00', 'TIC-2']] as [$start, $end, $ticket]) {
             $event = new Event([
                 'user_id' => 1,
-                'customer_id' => 'customerX',
+                'customer_id' => 1,
                 'ticket_number' => $ticket,
                 'event_type_id' => 'commit_created',
                 'started_at' => Carbon::parse("2026-07-16 $start"),
@@ -597,14 +597,14 @@ test('shuffled input produces the same activities as chronological input', funct
 test('an activity partially overlapping an entry period is trimmed to the unbooked part', function () {
     $event = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 12:00'),
     ]);
     $event->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
-    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:00'), 'ended_at' => Carbon::parse('2026-07-16 10:00')]);
+    $entry = new Entry(['customer_id' => 1, 'started_at' => Carbon::parse('2026-07-16 09:00'), 'ended_at' => Carbon::parse('2026-07-16 10:00')]);
 
     $activities = (new ActivityProjector)->project(collect([$event]), collect([$entry]));
 
@@ -617,7 +617,7 @@ test('an entry period inside an activity splits it into two activities', functio
     $eventType = new EventType(['id' => 'commit_created', 'weight' => 1]);
     $morning = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -626,14 +626,14 @@ test('an entry period inside an activity splits it into two activities', functio
     $morning->setRelation('eventType', $eventType);
     $noon = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 12:00'),
     ]);
     $noon->setRelation('eventType', $eventType);
-    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:45'), 'ended_at' => Carbon::parse('2026-07-16 10:15')]);
+    $entry = new Entry(['customer_id' => 1, 'started_at' => Carbon::parse('2026-07-16 09:45'), 'ended_at' => Carbon::parse('2026-07-16 10:15')]);
 
     $activities = (new ActivityProjector)->project(collect([$morning, $noon]), collect([$entry]));
 
@@ -647,14 +647,14 @@ test('an entry period inside an activity splits it into two activities', functio
 test('an activity fully inside entry periods is not created', function () {
     $event = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:30'),
     ]);
     $event->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
-    $entry = new Entry(['customer_id' => 'customerX', 'started_at' => Carbon::parse('2026-07-16 09:00'), 'ended_at' => Carbon::parse('2026-07-16 11:00')]);
+    $entry = new Entry(['customer_id' => 1, 'started_at' => Carbon::parse('2026-07-16 09:00'), 'ended_at' => Carbon::parse('2026-07-16 11:00')]);
 
     $activities = (new ActivityProjector)->project(collect([$event]), collect([$entry]));
 
@@ -667,7 +667,7 @@ test('a meeting spanning two commits is split into three activities around the c
 
     $commit1 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 10:10'),
@@ -677,7 +677,7 @@ test('a meeting spanning two commits is split into three activities around the c
 
     $commit2 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 11:00'),
@@ -687,7 +687,7 @@ test('a meeting spanning two commits is split into three activities around the c
 
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
@@ -725,7 +725,7 @@ test('fast sequential point events of equal weight each get their own time slice
 
     $commit1 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
@@ -734,7 +734,7 @@ test('fast sequential point events of equal weight each get their own time slice
 
     $commit2 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 10:05'),
@@ -743,7 +743,7 @@ test('fast sequential point events of equal weight each get their own time slice
 
     $commit3 = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 10:10'),
@@ -774,7 +774,7 @@ test('fast sequential point events of equal weight each get their own time slice
 test('within one customer a high-weight event inside a low-weight event splits the low-weight into two activities', function () {
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -783,7 +783,7 @@ test('within one customer a high-weight event inside a low-weight event splits t
     $meeting->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 99]));
     $commit = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:30'),
@@ -820,7 +820,7 @@ test('a customerless event is booked like the previous entry of its event sequen
     $previousBooking = new PreviousSequenceBooking(
         sourceId: 'google_calendar',
         externalId: 'weekly-sync',
-        customerId: 'customerX',
+        customerId: 1,
         budgetId: 7,
         ticketNumber: 'TIC-1',
         isInternal: true,
@@ -830,7 +830,7 @@ test('a customerless event is booked like the previous entry of its event sequen
     $activities = (new ActivityProjector)->project(collect([$meeting]), collect(), collect([$previousBooking]));
 
     expect($activities)->toHaveCount(1)
-        ->and($activities[0]->customer_id)->toBe('customerX')
+        ->and($activities[0]->customer_id)->toBe(1)
         ->and($activities[0]->budget_id)->toBe(7)
         ->and($activities[0]->ticket_number)->toBe('TIC-1')
         ->and($activities[0]->is_internal)->toBeTrue()
@@ -840,7 +840,7 @@ test('a customerless event is booked like the previous entry of its event sequen
 test('an event with a customer of its own ignores a previous sequence entry of another customer', function () {
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'source_id' => 'google_calendar',
         'external_id' => 'weekly-sync',
         'event_type_id' => 'calendar',
@@ -851,7 +851,7 @@ test('an event with a customer of its own ignores a previous sequence entry of a
     $previousBooking = new PreviousSequenceBooking(
         sourceId: 'google_calendar',
         externalId: 'weekly-sync',
-        customerId: 'customerX',
+        customerId: 1,
         budgetId: 7,
         ticketNumber: 'TIC-1',
         isInternal: false,
@@ -860,7 +860,7 @@ test('an event with a customer of its own ignores a previous sequence entry of a
 
     $activities = (new ActivityProjector)->project(collect([$meeting]), collect(), collect([$previousBooking]));
 
-    expect($activities[0]->customer_id)->toBe('customerY')
+    expect($activities[0]->customer_id)->toBe(2)
         ->and($activities[0]->budget_id)->toBeNull()
         ->and($activities[0]->ticket_number)->toBeNull();
 });
@@ -868,7 +868,7 @@ test('an event with a customer of its own ignores a previous sequence entry of a
 test('an event takes the budget and ticket it lacks from the previous sequence entry of the same customer', function () {
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'source_id' => 'google_calendar',
         'external_id' => 'weekly-sync',
         'event_type_id' => 'calendar',
@@ -879,7 +879,7 @@ test('an event takes the budget and ticket it lacks from the previous sequence e
     $previousBooking = new PreviousSequenceBooking(
         sourceId: 'google_calendar',
         externalId: 'weekly-sync',
-        customerId: 'customerX',
+        customerId: 1,
         budgetId: 7,
         ticketNumber: 'TIC-1',
         isInternal: false,
@@ -888,7 +888,7 @@ test('an event takes the budget and ticket it lacks from the previous sequence e
 
     $activities = (new ActivityProjector)->project(collect([$meeting]), collect(), collect([$previousBooking]));
 
-    expect($activities[0]->customer_id)->toBe('customerX')
+    expect($activities[0]->customer_id)->toBe(1)
         ->and($activities[0]->budget_id)->toBe(7)
         ->and($activities[0]->ticket_number)->toBe('TIC-1');
 });
@@ -896,7 +896,7 @@ test('an event takes the budget and ticket it lacks from the previous sequence e
 test('an event with a ticket of its own keeps it', function () {
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'source_id' => 'google_calendar',
         'external_id' => 'weekly-sync',
@@ -908,7 +908,7 @@ test('an event with a ticket of its own keeps it', function () {
     $previousBooking = new PreviousSequenceBooking(
         sourceId: 'google_calendar',
         externalId: 'weekly-sync',
-        customerId: 'customerX',
+        customerId: 1,
         budgetId: 7,
         ticketNumber: 'TIC-1',
         isInternal: false,
@@ -932,7 +932,7 @@ test('a meeting booked like its previous sequence entry chains with adjacent wor
     $meeting->setRelation('eventType', new EventType(['id' => 'calendar', 'weight' => 1]));
     $work = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 10:30'),
         'ended_at' => Carbon::parse('2026-07-16 10:50'),
@@ -941,7 +941,7 @@ test('a meeting booked like its previous sequence entry chains with adjacent wor
     $previousBooking = new PreviousSequenceBooking(
         sourceId: 'google_calendar',
         externalId: 'weekly-sync',
-        customerId: 'customerX',
+        customerId: 1,
         budgetId: null,
         ticketNumber: null,
         isInternal: false,
@@ -951,7 +951,7 @@ test('a meeting booked like its previous sequence entry chains with adjacent wor
     $activities = (new ActivityProjector)->project(collect([$meeting, $work]), collect(), collect([$previousBooking]));
 
     expect($activities)->toHaveCount(1)
-        ->and($activities[0]->customer_id)->toBe('customerX')
+        ->and($activities[0]->customer_id)->toBe(1)
         ->and($activities[0]->started_at)->toEqual(Carbon::parse('2026-07-16 10:00'))
         ->and($activities[0]->ended_at)->toEqual(Carbon::parse('2026-07-16 10:50'))
         ->and($activities[0]->events->all())->toBe([$meeting, $work]);
@@ -960,7 +960,7 @@ test('a meeting booked like its previous sequence entry chains with adjacent wor
 test('a commit, a pull request comment and an approval on one ticket become one activity in any input order', function () {
     $commit = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 09:15'),
@@ -968,7 +968,7 @@ test('a commit, a pull request comment and an approval on one ticket become one 
     $commit->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 70]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:30'),
@@ -976,7 +976,7 @@ test('a commit, a pull request comment and an approval on one ticket become one 
     $commented->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:45'),
@@ -997,7 +997,7 @@ test('a commit, a pull request comment and an approval on one ticket become one 
 test('an activity widened up to an earlier projected activity of the same ticket merges with it', function () {
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1005,7 +1005,7 @@ test('an activity widened up to an earlier projected activity of the same ticket
     $approved->setRelation('eventType', new EventType(['id' => 'pr_approved', 'weight' => 50]));
     $changesRequested = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_changes_requested',
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1013,7 +1013,7 @@ test('an activity widened up to an earlier projected activity of the same ticket
     $changesRequested->setRelation('eventType', new EventType(['id' => 'pr_changes_requested', 'weight' => 50]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:40'),
@@ -1031,7 +1031,7 @@ test('an activity widened up to an earlier projected activity of the same ticket
 test('an entry booked between two activities of the same ticket keeps them apart', function () {
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1039,7 +1039,7 @@ test('an entry booked between two activities of the same ticket keeps them apart
     $approved->setRelation('eventType', new EventType(['id' => 'pr_approved', 'weight' => 50]));
     $changesRequested = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_changes_requested',
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1047,14 +1047,14 @@ test('an entry booked between two activities of the same ticket keeps them apart
     $changesRequested->setRelation('eventType', new EventType(['id' => 'pr_changes_requested', 'weight' => 50]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:40'),
     ]);
     $commented->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $entry = new Entry([
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'started_at' => Carbon::parse('2026-07-16 09:20'),
         'ended_at' => Carbon::parse('2026-07-16 09:25'),
     ]);
@@ -1073,7 +1073,7 @@ test('an entry booked between two activities of the same ticket keeps them apart
 test('a merged pull request joins the review on its ticket', function () {
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:15'),
@@ -1081,7 +1081,7 @@ test('a merged pull request joins the review on its ticket', function () {
     $approved->setRelation('eventType', new EventType(['id' => 'pr_approved', 'weight' => 50]));
     $merged = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_merged',
         'ended_at' => Carbon::parse('2026-07-16 09:30'),
@@ -1099,7 +1099,7 @@ test('a merged pull request joins the review on its ticket', function () {
 test('adjacent events on different tickets stay separate activities', function () {
     $commit = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 09:15'),
@@ -1107,7 +1107,7 @@ test('adjacent events on different tickets stay separate activities', function (
     $commit->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 70]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:30'),
@@ -1124,7 +1124,7 @@ test('adjacent events on different tickets stay separate activities', function (
 test('another ticket worked on in the gap keeps two activities of the same ticket apart', function () {
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1132,7 +1132,7 @@ test('another ticket worked on in the gap keeps two activities of the same ticke
     $approved->setRelation('eventType', new EventType(['id' => 'pr_approved', 'weight' => 50]));
     $changesRequested = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_changes_requested',
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1140,7 +1140,7 @@ test('another ticket worked on in the gap keeps two activities of the same ticke
     $changesRequested->setRelation('eventType', new EventType(['id' => 'pr_changes_requested', 'weight' => 50]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:40'),
@@ -1148,7 +1148,7 @@ test('another ticket worked on in the gap keeps two activities of the same ticke
     $commented->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $otherTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'branch_created',
         'started_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1171,7 +1171,7 @@ test('another ticket worked on in the gap keeps two activities of the same ticke
 test('a new activity next to an activity of the same ticket merges with it', function () {
     $first = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'branch_created',
         'ended_at' => Carbon::parse('2026-07-16 09:10'),
@@ -1179,7 +1179,7 @@ test('a new activity next to an activity of the same ticket merges with it', fun
     $first->setRelation('eventType', new EventType(['id' => 'branch_created', 'weight' => 10]));
     $otherTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'prompt_submitted',
         'ended_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1187,7 +1187,7 @@ test('a new activity next to an activity of the same ticket merges with it', fun
     $otherTicket->setRelation('eventType', new EventType(['id' => 'prompt_submitted', 'weight' => 20]));
     $commit = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1208,7 +1208,7 @@ test('a new activity next to an activity of the same ticket merges with it', fun
 test('merging the parts of a split event lists each event once', function () {
     $otherTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'branch_created',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
@@ -1217,7 +1217,7 @@ test('merging the parts of a split event lists each event once', function () {
     $otherTicket->setRelation('eventType', new EventType(['id' => 'branch_created', 'weight' => 10]));
     $work = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 09:55'),
@@ -1226,7 +1226,7 @@ test('merging the parts of a split event lists each event once', function () {
     $work->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $long = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1247,7 +1247,7 @@ test('merging the parts of a split event lists each event once', function () {
 test('a booked entry within the span of a joining event keeps the time on either side apart', function () {
     $work = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 09:55'),
@@ -1256,7 +1256,7 @@ test('a booked entry within the span of a joining event keeps the time on either
     $work->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $long = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1264,7 +1264,7 @@ test('a booked entry within the span of a joining event keeps the time on either
     ]);
     $long->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
     $entry = new Entry([
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:30'),
     ]);
@@ -1283,7 +1283,7 @@ test('a booked entry within the span of a joining event keeps the time on either
 test('a Claude Code session for one customer and a review for another customer both keep their full time', function () {
     $session = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'prompt_submitted',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1292,7 +1292,7 @@ test('a Claude Code session for one customer and a review for another customer b
     $session->setRelation('eventType', new EventType(['id' => 'prompt_submitted', 'weight' => 20]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:40'),
@@ -1300,7 +1300,7 @@ test('a Claude Code session for one customer and a review for another customer b
     $commented->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
@@ -1321,7 +1321,7 @@ test('a Claude Code session for one customer and a review for another customer b
 test('a booked entry only claims time from activities of its own customer', function () {
     $session = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'prompt_submitted',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1330,7 +1330,7 @@ test('a booked entry only claims time from activities of its own customer', func
     $session->setRelation('eventType', new EventType(['id' => 'prompt_submitted', 'weight' => 20]));
     $review = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 09:30'),
@@ -1339,7 +1339,7 @@ test('a booked entry only claims time from activities of its own customer', func
     $review->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $otherTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-3',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:30'),
@@ -1347,7 +1347,7 @@ test('a booked entry only claims time from activities of its own customer', func
     ]);
     $otherTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 10]));
     $entry = new Entry([
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:15'),
     ]);
@@ -1363,7 +1363,7 @@ test('a booked entry only claims time from activities of its own customer', func
 test('work for another customer in between does not interrupt the chain of a ticket', function () {
     $commit = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1372,7 +1372,7 @@ test('work for another customer in between does not interrupt the chain of a tic
     $commit->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 10]));
     $otherCustomer = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-9',
         'event_type_id' => 'prompt_submitted',
         'started_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1381,7 +1381,7 @@ test('work for another customer in between does not interrupt the chain of a tic
     $otherCustomer->setRelation('eventType', new EventType(['id' => 'prompt_submitted', 'weight' => 15]));
     $review = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
@@ -1400,7 +1400,7 @@ test('work for another customer in between does not interrupt the chain of a tic
 test('work for another customer in the gap does not keep two activities of the same ticket apart', function () {
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1408,7 +1408,7 @@ test('work for another customer in the gap does not keep two activities of the s
     $approved->setRelation('eventType', new EventType(['id' => 'pr_approved', 'weight' => 50]));
     $changesRequested = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_changes_requested',
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1416,7 +1416,7 @@ test('work for another customer in the gap does not keep two activities of the s
     $changesRequested->setRelation('eventType', new EventType(['id' => 'pr_changes_requested', 'weight' => 50]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:40'),
@@ -1424,7 +1424,7 @@ test('work for another customer in the gap does not keep two activities of the s
     $commented->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $otherCustomer = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-9',
         'event_type_id' => 'branch_created',
         'started_at' => Carbon::parse('2026-07-16 09:21'),
@@ -1443,7 +1443,7 @@ test('work for another customer in the gap does not keep two activities of the s
 test('a ticketless event joins the activity of its customer while work for another customer runs alongside', function () {
     $session = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'prompt_submitted',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1452,7 +1452,7 @@ test('a ticketless event joins the activity of its customer while work for anoth
     $session->setRelation('eventType', new EventType(['id' => 'prompt_submitted', 'weight' => 20]));
     $otherCustomer = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'ticket_number' => 'TIC-9',
         'event_type_id' => 'prompt_submitted',
         'started_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1461,7 +1461,7 @@ test('a ticketless event joins the activity of its customer while work for anoth
     $otherCustomer->setRelation('eventType', new EventType(['id' => 'prompt_submitted', 'weight' => 20]));
     $meeting = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'meeting_attended',
         'started_at' => Carbon::parse('2026-07-16 09:35'),
         'ended_at' => Carbon::parse('2026-07-16 09:50'),
@@ -1479,7 +1479,7 @@ test('a ticketless event joins the activity of its customer while work for anoth
 test('a booked entry for another customer in the gap does not keep two activities of the same ticket apart', function () {
     $approved = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_approved',
         'ended_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1487,7 +1487,7 @@ test('a booked entry for another customer in the gap does not keep two activitie
     $approved->setRelation('eventType', new EventType(['id' => 'pr_approved', 'weight' => 50]));
     $changesRequested = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_changes_requested',
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1495,14 +1495,14 @@ test('a booked entry for another customer in the gap does not keep two activitie
     $changesRequested->setRelation('eventType', new EventType(['id' => 'pr_changes_requested', 'weight' => 50]));
     $commented = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'pr_commented',
         'ended_at' => Carbon::parse('2026-07-16 09:40'),
     ]);
     $commented->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 40]));
     $entry = new Entry([
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'started_at' => Carbon::parse('2026-07-16 09:21'),
         'ended_at' => Carbon::parse('2026-07-16 09:24'),
     ]);
@@ -1519,7 +1519,7 @@ test('planned work only fills the gaps observed work of any customer leaves', fu
     $observedType = new EventType(['id' => 'browser_focus', 'weight' => 100]);
     $ownCustomer = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:10'),
@@ -1528,7 +1528,7 @@ test('planned work only fills the gaps observed work of any customer leaves', fu
     $ownCustomer->setRelation('eventType', $observedType);
     $otherCustomer = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:40'),
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
@@ -1536,7 +1536,7 @@ test('planned work only fills the gaps observed work of any customer leaves', fu
     $otherCustomer->setRelation('eventType', $observedType);
     $planned = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1549,24 +1549,24 @@ test('planned work only fills the gaps observed work of any customer leaves', fu
     $periods = $activities->sortBy('started_at')->values()
         ->map(fn ($activity) => [$activity->ticket_number, $activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')]);
     expect($periods->all())->toBe([
-        ['TIC-1', 'customerX', '09:00', '09:10'],
-        ['TIC-2', 'customerX', '09:10', '09:25'],
-        ['TIC-1', 'customerX', '09:25', '09:40'],
-        [null, 'customerY', '09:40', '10:00'],
+        ['TIC-1', 1, '09:00', '09:10'],
+        ['TIC-2', 1, '09:10', '09:25'],
+        ['TIC-1', 1, '09:25', '09:40'],
+        [null, 2, '09:40', '10:00'],
     ]);
 });
 
 test('planned work does not get time that is booked for another customer', function () {
     $planned = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
     ]);
     $planned->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
     $entry = new Entry([
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'started_at' => Carbon::parse('2026-07-16 09:30'),
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
     ]);
@@ -1581,7 +1581,7 @@ test('planned work does not get time that is booked for another customer', funct
 test('two plans of different customers at the same time both stay', function () {
     $planForX = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 10:00'),
@@ -1589,7 +1589,7 @@ test('two plans of different customers at the same time both stay', function () 
     $planForX->setRelation('eventType', new EventType(['id' => 'calendar_event_started', 'weight' => 75, 'is_planned' => true]));
     $planForY = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 09:30'),
         'ended_at' => Carbon::parse('2026-07-16 10:30'),
@@ -1608,7 +1608,7 @@ test('two plans of different customers at the same time both stay', function () 
 test('planned work next to observed work of the same customer does not extend it', function () {
     $observed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 09:15'),
@@ -1616,7 +1616,7 @@ test('planned work next to observed work of the same customer does not extend it
     $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
     $planned = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 09:30'),
@@ -1644,7 +1644,7 @@ test('a planned meeting gets no time once its call was attended', function () {
     $call->setRelation('eventType', new EventType(['id' => 'meeting_attended', 'weight' => 60]));
     $attended = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'calendar_event_started',
         'meta_data' => ['meetingCode' => 'abc-defg-hij'],
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1653,7 +1653,7 @@ test('a planned meeting gets no time once its call was attended', function () {
     $attended->setRelation('eventType', $plannedType);
     $laterWithSameCode = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'calendar_event_started',
         'meta_data' => ['meetingCode' => 'abc-defg-hij'],
         'started_at' => Carbon::parse('2026-07-16 14:00'),
@@ -1672,7 +1672,7 @@ test('a planned meeting gets no time once its call was attended', function () {
 test('observed work without a ticket takes the ticket of the plan of its customer it lies in', function () {
     $observed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:10'),
         'ended_at' => Carbon::parse('2026-07-16 09:25'),
@@ -1690,7 +1690,7 @@ test('observed work without a ticket takes the ticket of the plan of its custome
     $previousBooking = new PreviousSequenceBooking(
         sourceId: 'google_calendar',
         externalId: 'weekly',
-        customerId: 'customerX',
+        customerId: 1,
         budgetId: null,
         ticketNumber: 'TIC-1',
         isInternal: false,
@@ -1707,7 +1707,7 @@ test('observed work without a ticket takes the ticket of the plan of its custome
 test('observed work keeps its ticket unknown when the plan is for another customer or budget or covers only part of it', function (array $attributes) {
     $observed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 1,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:10'),
@@ -1717,7 +1717,7 @@ test('observed work keeps its ticket unknown when the plan is for another custom
     $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
     $planned = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'calendar_event_started',
@@ -1731,7 +1731,7 @@ test('observed work keeps its ticket unknown when the plan is for another custom
     expect($activities[0]->events->all())->toBe([$observed])
         ->and($activities[0]->ticket_number)->toBeNull();
 })->with([
-    'another customer' => [['customer_id' => 'customerY']],
+    'another customer' => [['customer_id' => 2]],
     'no customer' => [['customer_id' => null]],
     'another budget' => [['budget_id' => 2]],
     'mostly after the plan' => [['started_at' => '2026-07-16 09:50', 'ended_at' => '2026-07-16 10:30']],
@@ -1741,7 +1741,7 @@ test('the ticket of the plan observed work lies in goes before the ticket of adj
     $browserType = new EventType(['id' => 'browser_focus', 'weight' => 100]);
     $adjacent = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 08:40'),
@@ -1750,7 +1750,7 @@ test('the ticket of the plan observed work lies in goes before the ticket of adj
     $adjacent->setRelation('eventType', $browserType);
     $duringPlan = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
         'ended_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1758,7 +1758,7 @@ test('the ticket of the plan observed work lies in goes before the ticket of adj
     $duringPlan->setRelation('eventType', $browserType);
     $planned = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1777,7 +1777,7 @@ test('the ticket of the plan observed work lies in goes before the ticket of adj
 test('5 minutes or less left of a plan by observed work is not proposed', function () {
     $observed = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerY',
+        'customer_id' => 2,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 10:05'),
         'ended_at' => Carbon::parse('2026-07-16 10:55'),
@@ -1785,7 +1785,7 @@ test('5 minutes or less left of a plan by observed work is not proposed', functi
     $observed->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 100]));
     $planned = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'event_type_id' => 'calendar_event_started',
         'started_at' => Carbon::parse('2026-07-16 10:00'),
         'ended_at' => Carbon::parse('2026-07-16 11:00'),
@@ -1795,7 +1795,7 @@ test('5 minutes or less left of a plan by observed work is not proposed', functi
     $activities = (new ActivityProjector)->project(collect([$observed, $planned]), collect());
 
     expect($activities->map(fn ($activity) => [$activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')])->all())
-        ->toBe([['customerY', '10:05', '10:55']]);
+        ->toBe([[2, '10:05', '10:55']]);
 });
 
 test('events tied on weight and start produce the same activities in any input order', function () {
@@ -1805,7 +1805,7 @@ test('events tied on weight and start produce the same activities in any input o
         foreach ([['13:30', 'TIC-3'], ['13:20', 'TIC-4'], ['13:20', 'TIC-5']] as $index => [$end, $ticket]) {
             $event = new Event([
                 'user_id' => 1,
-                'customer_id' => 'customerX',
+                'customer_id' => 1,
                 'ticket_number' => $ticket,
                 'event_type_id' => 'commit_created',
                 'started_at' => Carbon::parse('2026-07-16 13:00'),
@@ -1832,7 +1832,7 @@ test('events tied on weight and start produce the same activities in any input o
 test('a ticketless event joins the nearest activity of its customer, not the one projected last', function () {
     $nearest = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1841,7 +1841,7 @@ test('a ticketless event joins the nearest activity of its customer, not the one
     $nearest->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $earlier = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 08:40'),
@@ -1850,7 +1850,7 @@ test('a ticketless event joins the nearest activity of its customer, not the one
     $earlier->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 2]));
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => null,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:14'),
@@ -1870,7 +1870,7 @@ test('a ticketless event joins the nearest activity of its customer, not the one
 test('a ticketless event without preceding work joins the nearest following activity of its customer', function () {
     $later = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1879,7 +1879,7 @@ test('a ticketless event without preceding work joins the nearest following acti
     $later->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
     $nearest = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 09:10'),
@@ -1888,7 +1888,7 @@ test('a ticketless event without preceding work joins the nearest following acti
     $nearest->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 2]));
     $ticketless = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => null,
         'event_type_id' => 'browser_focus',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1908,7 +1908,7 @@ test('a ticketless event without preceding work joins the nearest following acti
 test('a fully covered event is kept as evidence on the covering activity of its own ticket', function () {
     $otherTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => 'branch_created',
         'started_at' => Carbon::parse('2026-07-16 09:20'),
@@ -1917,7 +1917,7 @@ test('a fully covered event is kept as evidence on the covering activity of its 
     $otherTicket->setRelation('eventType', new EventType(['id' => 'branch_created', 'weight' => 1]));
     $thirdTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-3',
         'event_type_id' => 'branch_created',
         'started_at' => Carbon::parse('2026-07-16 09:40'),
@@ -1926,7 +1926,7 @@ test('a fully covered event is kept as evidence on the covering activity of its 
     $thirdTicket->setRelation('eventType', new EventType(['id' => 'branch_created', 'weight' => 1]));
     $ownTicket = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'commit_created',
         'started_at' => Carbon::parse('2026-07-16 09:00'),
@@ -1935,7 +1935,7 @@ test('a fully covered event is kept as evidence on the covering activity of its 
     $ownTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
     $covered = new Event([
         'user_id' => 1,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-2',
         'event_type_id' => 'pr_commented',
         'started_at' => Carbon::parse('2026-07-16 09:10'),

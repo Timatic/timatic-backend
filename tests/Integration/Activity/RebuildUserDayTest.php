@@ -21,7 +21,7 @@ test('rebuilding a day projects activities and suggestions from its events', fun
     $user = User::factory()->create();
     $event = Event::factory()->create([
         'user_id' => $user->id,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
         'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
@@ -34,7 +34,9 @@ test('rebuilding a day projects activities and suggestions from its events', fun
     $suggestion = EntrySuggestion::sole();
     expect($activity->started_at->toDateTimeString())->toBe('2026-07-16 09:00:00')
         ->and($activity->ended_at->toDateTimeString())->toBe('2026-07-16 09:30:00')
+        ->and($activity->customer_id)->toBe(1)
         ->and($activity->entry_suggestion_id)->toBe($suggestion->id)
+        ->and($suggestion->customer_id)->toBe(1)
         ->and($suggestion->date)->toBe('2026-07-16')
         ->and($event->fresh()->activities->pluck('id')->all())->toBe([$activity->id]);
 });
@@ -54,7 +56,7 @@ test('rebuilding replaces the previous activities and force-deletes open suggest
     ]);
     Event::factory()->create([
         'user_id' => $user->id,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
         'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
@@ -75,7 +77,7 @@ test('a dismissed suggestion suppresses its group but the activity is still save
     $dismissed = EntrySuggestion::factory()->create([
         'user_id' => $user->id,
         'date' => '2026-07-16',
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'budget_id' => null,
         'ticket_number' => 'TIC-1',
         'is_internal' => null,
@@ -83,7 +85,7 @@ test('a dismissed suggestion suppresses its group but the activity is still save
     ]);
     Event::factory()->create([
         'user_id' => $user->id,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
         'started_at' => Carbon::parse('2026-07-16 09:00', 'Europe/Amsterdam'),
@@ -190,7 +192,7 @@ test('a customerless event takes customer, budget and ticket from the entry book
     RebuildUserDay::dispatchSync($user->id, '2026-07-16');
 
     $suggestion = EntrySuggestion::query()->where('date', '2026-07-16')->sole();
-    expect((int) $suggestion->customer_id)->toBe($budget->customer_id)
+    expect($suggestion->customer_id)->toBe($budget->customer_id)
         ->and($suggestion->budget_id)->toBe($budget->id)
         ->and($suggestion->ticket_number)->toBe('TIC-1')
         ->and($suggestion->is_internal)->toBeFalse();
