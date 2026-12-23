@@ -3,9 +3,12 @@
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Tests\Concerns\LoginUser;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 use Timatic\GoogleCalendar\OAuthService;
 use Timatic\GoogleCalendar\Requests\RevokeTokenRequest;
+
+uses(LoginUser::class);
 
 uses(RefreshDatabase::class);
 
@@ -37,6 +40,23 @@ it('forgets the tokens even when google refuses the revocation', function () {
     ]);
 
     app(OAuthService::class)->disconnect($connection);
+
+    expect(GoogleCalendarConnection::count())->toBe(0);
+});
+
+it('disconnects the calendar of a user who is deleted', function () {
+    $this->loginUser(permissions: ['users.delete']);
+    $connection = GoogleCalendarConnection::factory()->create(['refresh_token' => 'test-refresh-token']);
+
+    $mock = MockClient::global([
+        RevokeTokenRequest::class => MockResponse::make([], 200),
+    ]);
+
+    $this->deleteJson("users/{$connection->user_id}")->assertNoContent();
+
+    $mock->assertSent(function (RevokeTokenRequest $request): bool {
+        return $request->body()->all() === ['token' => 'test-refresh-token'];
+    });
 
     expect(GoogleCalendarConnection::count())->toBe(0);
 });

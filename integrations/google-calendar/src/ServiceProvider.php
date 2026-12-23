@@ -6,10 +6,12 @@ namespace Timatic\GoogleCalendar;
 
 use App\Integrations\IntegrationTypeRegistry;
 use App\Integrations\Suggestions\SuggestionProviderRegistry;
+use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
 use Timatic\GoogleCalendar\Commands\SyncGoogleCalendarCommand;
 use Timatic\GoogleCalendar\Filament\Pages\SettingsPage;
+use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 
 class ServiceProvider extends BaseServiceProvider
 {
@@ -39,6 +41,11 @@ class ServiceProvider extends BaseServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
 
         $this->commands([SyncGoogleCalendarCommand::class]);
+
+        User::deleted(fn (User $user) => GoogleCalendarConnection::query()
+            ->whereBelongsTo($user)
+            ->get()
+            ->each(fn (GoogleCalendarConnection $connection) => $this->app->make(OAuthService::class)->disconnect($connection)));
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(SyncGoogleCalendarCommand::class)
