@@ -95,14 +95,29 @@ function archIgnored(string $rule): Collection
 }
 
 /**
- * The type an integration registers under: the prefix of its Filament page slugs, or its source id when it has no pages.
+ * The types an integration registers under: the prefixes of its Filament page slugs, or its source id when it has no pages.
+ *
+ * @return Collection<int, string>
  */
-function integrationType(string $namespace): string
+function integrationTypes(string $namespace): Collection
 {
-    $slug = collect(app(IntegrationTypeRegistry::class)->allPageEntries())
-        ->search(fn (string $page): bool => str_starts_with($page, "{$namespace}\\"));
+    $types = collect(app(IntegrationTypeRegistry::class)->allPageEntries())
+        ->filter(fn (string $page): bool => str_starts_with($page, "{$namespace}\\"))
+        ->keys()
+        ->map(fn (string $slug): string => Str::before($slug, '.'))
+        ->unique()
+        ->values();
 
-    return $slug === false
-        ? constant("{$namespace}\\ServiceProvider::SOURCE_ID")
-        : Str::before($slug, '.');
+    return $types->isEmpty() ? collect([constant("{$namespace}\\ServiceProvider::SOURCE_ID")]) : $types;
+}
+
+/**
+ * The classes an integration supplies a capability with, e.g. SuggestionProvider, or one per type when it has several.
+ *
+ * @return Collection<int, class-string>
+ */
+function integrationProviders(string $path, string $namespace, string $capability): Collection
+{
+    return collect(glob("{$path}/src/*{$capability}.php"))
+        ->map(fn (string $file): string => "{$namespace}\\".basename($file, '.php'));
 }

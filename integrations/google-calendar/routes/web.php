@@ -2,6 +2,7 @@
 
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
+use Timatic\GoogleCalendar\GoogleProduct;
 use Timatic\GoogleCalendar\Http\Controllers\CallbackController;
 use Timatic\GoogleCalendar\Http\Controllers\ConnectController;
 
@@ -11,6 +12,12 @@ use Timatic\GoogleCalendar\Http\Controllers\ConnectController;
  */
 Route::get('google-calendar/connect/{user}', ConnectController::class)
     ->middleware(['signed', SubstituteBindings::class])
+    ->defaults('product', GoogleProduct::Calendar->value)
     ->name('google_calendar.connect');
+
+Route::get('google-meet/connect/{user}', ConnectController::class)
+    ->middleware(['signed', SubstituteBindings::class])
+    ->defaults('product', GoogleProduct::Meet->value)
+    ->name('google_meet.connect');
 
 Route::get('google-calendar/callback', CallbackController::class)->name('google_calendar.callback');

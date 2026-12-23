@@ -87,12 +87,12 @@ If provider requires non-standard token request format, override `createOAuthAut
 
 ```php
 Route::middleware(['web', 'auth'])->group(function () {
-    Route::get('integrations/{integration}/{name}/redirect', {Name}RedirectController::class)
+    Route::get('integrations/{integration}/{name}/redirect', RedirectController::class)
         ->name('{name}.oauth.redirect');
 });
 
 Route::middleware('web')->group(function () {
-    Route::get('integrations/{name}/callback', {Name}CallbackController::class)
+    Route::get('integrations/{name}/callback', CallbackController::class)
         ->name('{name}.oauth.callback');
 });
 ```
