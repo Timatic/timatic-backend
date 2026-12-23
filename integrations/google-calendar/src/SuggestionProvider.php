@@ -8,23 +8,24 @@ use App\Integrations\Suggestions\SuggestionProviderInterface;
 use App\Models\Integration;
 use App\Models\User;
 use Illuminate\Support\Facades\URL;
-use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
 
 class SuggestionProvider implements SuggestionProviderInterface
 {
+    protected GoogleProduct $product = GoogleProduct::Calendar;
+
     public function sourceId(): string
     {
-        return ServiceProvider::SOURCE_ID;
+        return $this->product->value;
     }
 
     public function label(): string
     {
-        return __('google_calendar::google_calendar.integration.label');
+        return __("google_calendar::{$this->product->value}.integration.label");
     }
 
     public function instructions(): string
     {
-        return __('google_calendar::google_calendar.integration.instructions');
+        return __("google_calendar::{$this->product->value}.integration.instructions");
     }
 
     public function isCompanyManaged(): bool
@@ -34,18 +35,18 @@ class SuggestionProvider implements SuggestionProviderInterface
 
     public function isAvailable(): bool
     {
-        return Integration::query()->where('type', 'google_calendar')->exists();
+        return Integration::query()->where('type', $this->product->value)->exists();
     }
 
     public function isActiveFor(User $user): bool
     {
-        return GoogleCalendarConnection::query()->where('user_id', $user->id)->exists();
+        return $this->product->connectionClass()::query()->where('user_id', $user->id)->exists();
     }
 
     /** The link is handed out with the list, so it lasts long enough for a user to read the instructions first. */
     public function connectUrl(User $user): string
     {
-        return URL::temporarySignedRoute('google_calendar.connect', now()->addHour(), ['user' => $user->id]);
+        return URL::temporarySignedRoute("{$this->product->value}.connect", now()->addHour(), ['user' => $user->id]);
     }
 
     public function connectLabel(): string
