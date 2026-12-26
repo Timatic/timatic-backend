@@ -22,9 +22,9 @@ The budget type is the template: it lists the renewal frequencies a budget may h
 ## Rules
 
 - **The four immutable fields are silently ignored on update**, not rejected: budget type, customer, renewal frequency and start date. A client that sends them gets a success response and an unchanged budget. Test: `does not update budget fields`.
-- **The hourly rate is derived, never entered**: total price of the active version divided by its initial minutes as hours, so a change of price or hours changes the rate from that version on. An entry on a budget carries no rate of its own; an entry without a budget snapshots the customer's rate when saved. Tests: `returns hourly rate with budget`, `returns hourly rate without budget`.
+- **The hourly rate is derived, never entered**: total price of the active version divided by its initial minutes as hours, so a change of price or hours changes the rate from that version on. Test: `returns hourly rate with budget`.
 - **Archiving ends a budget early.** The archive date closes the last period, whatever the end date says, so credit stops expiring and renewing from that day. Tests: `it can archive budgets and set archived at`, `periods should not be created after budget is archived`.
-- **An empty allowed-users list means everyone.** Only a non-empty list restricts who may create entries on the budget. Entries before the budget's start are refused for everyone. Tests: `stores an entry if the budget has no allowed users`, `does not store an entry if the current user is not an allowed user on the budget`, `does not store an entry when the budget has not started`.
+- **An empty allowed-users list means everyone**, not no one. Test: `stores an entry if the budget has no allowed users`.
 
 ## Where in the code
 

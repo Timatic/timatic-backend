@@ -20,17 +20,11 @@ An entry is the one record that money follows: it says who worked, for which cus
 
 ## Minutes spent
 
-- **Minutes spent, not clock time, is what budgets and reports consume.** Overtime raises it: each overtime chunk counts at its percentage (an evening chunk at 135 percent, a night chunk at 150), the rest at 100, rounded to whole minutes. Overtime rules themselves are out of scope here.
-- **Moving an entry with overtime requires new overtime times in the same request**, so the chunks stay inside the entry. Test: `does not delete overtime when patched`.
+- **Minutes spent, not clock time, is what budgets and reports consume.** Overtime raises it above clock time.
 
 ## Corrections
 
-- **A correction is a new locked entry with the minutes negated**, same user, customer, ticket and budget, dated now, and the corrected entry becomes locked too. History stays intact and the pair sums to zero; the budget sees the reversal in the month of the correction. Tests: `stores a correction and makes a correction entry`, `stores a correction and corrects a negative entry to positive`.
-
-## Who may change an entry
-
-- **A locked entry never changes**, for anyone. Entries lock when corrected or when they are a correction.
-- **Nothing is created or changed before the locked date.** See [locked dates](locked-dates.md).
+- **A correction is a new locked entry with the minutes negated, dated now**, and the corrected entry becomes locked too. History stays intact and the pair sums to zero; the budget sees the reversal in the month of the correction. Tests: `stores a correction and makes a correction entry`, `stores a correction and corrects a negative entry to positive`.
 
 ## Where in the code
 
