@@ -159,3 +159,26 @@ it('records a rebase when a forced push replays known commits with rewritten dat
         ->and(Event::where('event_type_id', 'rebase')->sole()->title)
         ->toBe('Rebased 1 commits on feature/login');
 });
+
+it('does not create an event for a commit Claude made', function (string $message) {
+    EventFacade::fake();
+    User::factory()->create(['email' => 'dev@example.com']);
+    $payload = [
+        'ref' => 'refs/heads/feature/login',
+        'repository' => ['full_name' => 'acme/api'],
+        'commits' => [[
+            'id' => 'abc123',
+            'message' => $message,
+            'timestamp' => '2026-09-05T21:38:30+00:00',
+            'author' => ['email' => 'dev@example.com', 'username' => 'octocat'],
+        ]],
+    ];
+
+    new ProcessPushWebhookJob($payload, null)->handle(app(TicketService::class));
+
+    expect(Event::count())->toBe(0);
+})->with([
+    'a line with only its name' => "fix login\n\nreset the session\n\nClaude",
+    'a co-author trailer' => "fix login\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+    'a squash merge that holds its commits' => "fix login\n\n* fix login\n\nClaude\n\n---------\n\nCo-authored-by: Dev <dev@example.com>",
+]);

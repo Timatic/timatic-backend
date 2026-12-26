@@ -3,6 +3,7 @@
 namespace Timatic\Bitbucket\Jobs;
 
 use App\DataTransferObjects\Ticket;
+use App\Integrations\Git\CommitAttribution;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\GitCommitEmail;
@@ -53,6 +54,10 @@ class ProcessWebhookJob implements ShouldQueue
 
             $knownCommits = [];
             foreach ($change['commits'] ?? [] as $commit) {
+                if (CommitAttribution::hasAgent((string) ($commit['message'] ?? ''))) {
+                    continue;
+                }
+
                 if ($this->isDuplicateDelivery($commit)) {
                     continue;
                 }

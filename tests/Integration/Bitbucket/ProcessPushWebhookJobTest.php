@@ -182,3 +182,16 @@ it('creates a new commit_created event for a recurring commit title with a diffe
     expect(Event::where('event_type_id', 'commit_created')->count())->toBe(2)
         ->and(Event::where('event_type_id', 'rebase')->count())->toBe(0);
 });
+
+it('does not create an event for a commit Claude made', function (string $message) {
+    EventFacade::fake();
+    User::factory()->create(['email' => 'dev@example.com']);
+
+    new ProcessWebhookJob(pushPayload('dev@example.com', [['message' => $message, 'date' => '2026-09-05T21:38:30+00:00']]), null)
+        ->handle(app(TicketService::class));
+
+    expect(Event::count())->toBe(0);
+})->with([
+    'a line with only its name' => "fix login\n\nreset the session\n\nClaude",
+    'a co-author trailer' => "fix login\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+]);

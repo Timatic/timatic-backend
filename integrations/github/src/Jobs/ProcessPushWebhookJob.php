@@ -2,6 +2,7 @@
 
 namespace Timatic\GitHub\Jobs;
 
+use App\Integrations\Git\CommitAttribution;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\User;
@@ -18,6 +19,10 @@ class ProcessPushWebhookJob extends ProcessWebhookJob
         $knownCommits = [];
 
         foreach ($this->payload['commits'] ?? [] as $commit) {
+            if (CommitAttribution::hasAgent((string) ($commit['message'] ?? ''))) {
+                continue;
+            }
+
             if ($this->isDuplicateDelivery($commit)) {
                 continue;
             }
