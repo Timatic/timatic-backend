@@ -4,6 +4,7 @@ use App\Models\ApiToken;
 use App\Models\Integration;
 use Tests\Concerns\LoginUser;
 use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 
 uses(LoginUser::class);
 
@@ -104,4 +105,32 @@ it('shows the chrome extension as active once the user connected it', function (
     $response = $this->getJson(route('suggestion-integrations.index'))->assertOk();
 
     expect(collect($response->json('data'))->firstWhere('id', 'chrome_extension')['attributes']['isActive'])->toBeTrue();
+});
+
+it('offers google meet as a source of its own next to a connected calendar', function () {
+    $user = $this->loginUser();
+
+    Integration::factory()->create(['type' => 'google_calendar']);
+    Integration::factory()->create(['type' => 'google_meet']);
+    GoogleCalendarConnection::factory()->create(['user_id' => $user->id]);
+
+    $response = $this->getJson(route('suggestion-integrations.index'))->assertOk();
+
+    $meet = collect($response->json('data'))->firstWhere('id', 'google_meet');
+
+    expect($meet['attributes']['label'])->toBe('Google Meet');
+    expect($meet['attributes']['iconUrl'])->toEndWith('/icons/google_meet.svg');
+    expect($meet['attributes']['isActive'])->toBeFalse();
+    expect($meet['attributes']['connectUrl'])->toContain('/google-meet/connect/');
+});
+
+it('shows google meet as active once the user connected it', function () {
+    $user = $this->loginUser();
+
+    Integration::factory()->create(['type' => 'google_meet']);
+    GoogleMeetConnection::factory()->create(['user_id' => $user->id]);
+
+    $response = $this->getJson(route('suggestion-integrations.index'))->assertOk();
+
+    expect(collect($response->json('data'))->firstWhere('id', 'google_meet')['attributes']['isActive'])->toBeTrue();
 });

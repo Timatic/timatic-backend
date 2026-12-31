@@ -6,7 +6,7 @@ namespace Timatic\GoogleCalendar\Exceptions;
 
 use RuntimeException;
 
-class CalendarConnectionFailedException extends RuntimeException
+class GoogleConnectionFailedException extends RuntimeException
 {
     public static function unknownState(): self
     {
@@ -20,6 +20,11 @@ class CalendarConnectionFailedException extends RuntimeException
 
     public static function missingRefreshToken(): self
     {
-        return new self('Google granted calendar access without a refresh token.');
+        return new self('Google granted access without a refresh token.');
+    }
+
+    public static function missingGoogleUserId(): self
+    {
+        return new self('Google granted access without telling which user it is for.');
     }
 }
