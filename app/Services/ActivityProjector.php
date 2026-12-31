@@ -169,7 +169,7 @@ class ActivityProjector
     {
         $entries = $this->isPlanned($activity)
             ? $this->entries
-            : $this->entries->reject(fn (Entry $entry) => $this->isOtherCustomer($activity->customer_id, $entry->customer_id));
+            : $this->entries->filter(fn (Entry $entry) => $entry->customer_id === $activity->customer_id);
 
         return $activity->subtractOverlapWith(
             $entries,
@@ -179,7 +179,7 @@ class ActivityProjector
 
     private function mayRunAlongside(Activity $activity, Activity $other): bool
     {
-        return $this->isOtherCustomer($activity->customer_id, $other->customer_id)
+        return $activity->customer_id !== $other->customer_id
             && (! $this->isPlanned($activity) || $this->isPlanned($other));
     }
 
@@ -199,7 +199,7 @@ class ActivityProjector
         $eventEnd = $event->ended_at->copy();
         $eventCustomerId = $this->customerId($event);
         $customerActivities = $this->activities
-            ->reject(fn (Activity $a) => $this->isOtherCustomer($eventCustomerId, $a->customer_id));
+            ->filter(fn (Activity $a) => $a->customer_id === $eventCustomerId);
 
         $precedingActivity = $customerActivities
             ->filter(fn (Activity $a) => $a->ended_at->isBefore($eventEnd)
@@ -305,10 +305,10 @@ class ActivityProjector
         $unionStart = $activity->started_at->min($other->started_at);
         $unionEnd = $activity->ended_at->max($other->ended_at);
 
-        return ! $this->entries->contains(fn (Entry $entry) => ! $this->isOtherCustomer($activity->customer_id, $entry->customer_id)
+        return ! $this->entries->contains(fn (Entry $entry) => $entry->customer_id === $activity->customer_id
             && $entry->started_at->lt($unionEnd) && $entry->ended_at->gt($unionStart))
             && ($gapEnd->lte($gapStart) || ! $this->activities->contains(fn (Activity $inBetweenActivity) => $inBetweenActivity !== $activity && $inBetweenActivity !== $other
-                && ! $this->isOtherCustomer($activity->customer_id, $inBetweenActivity->customer_id)
+                && $inBetweenActivity->customer_id === $activity->customer_id
                 && $inBetweenActivity->started_at->lt($gapEnd) && $inBetweenActivity->ended_at->gt($gapStart)));
     }
 
@@ -323,17 +323,12 @@ class ActivityProjector
         return $budgetId === null || $otherBudgetId === null || $budgetId === $otherBudgetId;
     }
 
-    private function isOtherCustomer(int|string|null $customerId, int|string|null $otherCustomerId): bool
-    {
-        return (string) $customerId !== (string) $otherCustomerId;
-    }
-
     /**
      * An event without a mapping of its own is booked like the last entry on an
      * earlier occurrence of its sequence, e.g. the previous instance of a recurring
      * meeting. The event itself stays as it came in; only the activity learns.
      */
-    private function customerId(Event $event): ?string
+    private function customerId(Event $event): ?int
     {
         return $event->customer_id ?? $this->previousBookingOf($event)?->customerId;
     }
@@ -362,7 +357,7 @@ class ActivityProjector
         }
 
         $plan = $this->plannedEvents->first(fn (Event $plan) => $this->ownTicketNumber($plan) !== null
-            && ! $this->isOtherCustomer($customerId, $this->customerId($plan))
+            && $this->customerId($plan) === $customerId
             && $this->budgetsAreCompatible($this->budgetId($event), $this->budgetId($plan))
             && $this->liesMostlyWithin($event, $plan));
 
