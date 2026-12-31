@@ -12,6 +12,7 @@ readonly class GoogleTokens
         public string $accessToken,
         public ?string $refreshToken,
         public int $expiresIn,
+        public ?string $googleUserId = null,
     ) {}
 
     /**

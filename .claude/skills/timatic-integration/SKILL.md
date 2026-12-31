@@ -31,20 +31,22 @@ Ask user:
 ├── routes/
 │   └── web.php
 └── src/
-    ├── {Name}ServiceProvider.php
-    ├── {Name}OAuthService.php
-    ├── {Name}Connector.php              # Saloon connector
+    ├── ServiceProvider.php
+    ├── OAuthService.php
+    ├── Connector.php                    # Saloon connector
     ├── Models/
-    │   └── {Name}{Resource}Mapping.php
+    │   └── {Resource}Mapping.php
     ├── Requests/
-    │   └── Get{Name}{Resource}sRequest.php
+    │   └── Get{Resource}sRequest.php
     ├── Http/Controllers/
-    │   ├── {Name}RedirectController.php
-    │   └── {Name}CallbackController.php
+    │   ├── RedirectController.php
+    │   └── CallbackController.php
     └── Filament/Pages/
-        ├── {Name}SettingsPage.php
-        └── {Name}{Resource}MappingPage.php
+        ├── SettingsPage.php
+        └── {Resource}MappingPage.php
 ```
+
+Class names carry no provider prefix, the namespace already does; the architecture tests look classes up by these names. A package with several types (see `integrations/CLAUDE.md`) prefixes the classes of its second source, see `MeetConnector`, `MeetSettingsPage` and `MeetSuggestionProvider` in `integrations/google-calendar/`.
 
 ---
 
@@ -53,7 +55,7 @@ Ask user:
 ### 1. composer.json (package)
 - `name`: `timatic/{name}-integration`
 - `autoload.psr-4`: `Timatic\\{Name}\\` → `src/`
-- `extra.laravel.providers`: `[{Name}ServiceProvider::class]`
+- `extra.laravel.providers`: `[ServiceProvider::class]`
 
 ### 2. Register in root composer.json
 ```json
@@ -135,11 +137,11 @@ For OAuth 2.0 implementation details (OAuthService pattern, controllers, routes)
 ```php
 // register(): the order of the pages is the order of the menu
 $types->register('{name}', [
-    '{name}.settings'    => {Name}SettingsPage::class,
-    '{name}.{resources}' => {Name}{Resource}MappingPage::class,
+    '{name}.settings'    => SettingsPage::class,
+    '{name}.{resources}' => {Resource}MappingPage::class,
 ]);
 // The integration opens on the first registered page. To open on another one:
-// ->landingPage(fn (): string => {Name}{Resource}MappingPage::class)
+// ->landingPage(fn (): string => {Resource}MappingPage::class)
 
 // boot()
 $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
