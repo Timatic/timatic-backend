@@ -7,9 +7,13 @@ namespace Timatic\GoogleCalendar\Http\Controllers;
 use Dedoc\Scramble\Attributes\ExcludeRouteFromDocs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Redirect;
-use Timatic\GoogleCalendar\Exceptions\CalendarConnectionFailedException;
+use Timatic\GoogleCalendar\Commands\SyncGoogleMeetCommand;
+use Timatic\GoogleCalendar\Exceptions\GoogleConnectionFailedException;
 use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
+use Timatic\GoogleCalendar\Models\GoogleCalendarConnection;
+use Timatic\GoogleCalendar\Models\GoogleMeetConnection;
 use Timatic\GoogleCalendar\OAuthService;
 
 class CallbackController
@@ -18,10 +22,10 @@ class CallbackController
 
     /**
      * A user who declines at Google comes back carrying an error rather than a code. That is an
-     * answer, not a failure, so they are returned to the frontend with their calendar simply left
-     * unconnected. A failed connect lands there too: a stale or replayed callback is answered by
-     * connecting again, not by an error page. A fresh connection fills the past 30 days, so the user
-     * sees suggestions for recent meetings right away instead of only from the next hour on.
+     * answer, not a failure, so they are returned to the frontend with nothing connected. A failed
+     * connect lands there too: a stale or replayed callback is answered by connecting again, not by
+     * an error page. A fresh connection fills the past 30 days, so the user sees suggestions for
+     * recent meetings right away instead of only those still to come.
      */
     #[ExcludeRouteFromDocs]
     public function __invoke(Request $request): RedirectResponse
@@ -33,8 +37,16 @@ class CallbackController
                     $request->string('state')->toString(),
                 );
 
-                SyncUserCalendarJob::dispatch($connection, now()->subDays(30)->toImmutable());
-            } catch (CalendarConnectionFailedException $exception) {
+                $since = now()->subDays(30)->toImmutable();
+
+                if ($connection instanceof GoogleCalendarConnection) {
+                    SyncUserCalendarJob::dispatch($connection, $since);
+                }
+
+                if ($connection instanceof GoogleMeetConnection) {
+                    Artisan::queue(SyncGoogleMeetCommand::class, ['--user' => $connection->user_id, '--since' => $since->toIso8601String()]);
+                }
+            } catch (GoogleConnectionFailedException $exception) {
                 report($exception);
             }
         }

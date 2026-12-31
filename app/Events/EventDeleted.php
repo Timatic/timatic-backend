@@ -3,10 +3,11 @@
 namespace App\Events;
 
 use App\Models\Event;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class EventDeleted
+class EventDeleted implements ShouldDispatchAfterCommit
 {
     use Dispatchable, SerializesModels;
 
