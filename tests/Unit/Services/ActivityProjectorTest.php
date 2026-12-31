@@ -1797,3 +1797,157 @@ test('5 minutes or less left of a plan by observed work is not proposed', functi
     expect($activities->map(fn ($activity) => [$activity->customer_id, $activity->started_at->format('H:i'), $activity->ended_at->format('H:i')])->all())
         ->toBe([['customerY', '10:05', '10:55']]);
 });
+
+test('events tied on weight and start produce the same activities in any input order', function () {
+    $makeEvents = function () {
+        $eventType = new EventType(['id' => 'commit_created', 'weight' => 30]);
+        $events = [];
+        foreach ([['13:30', 'TIC-3'], ['13:20', 'TIC-4'], ['13:20', 'TIC-5']] as $index => [$end, $ticket]) {
+            $event = new Event([
+                'user_id' => 1,
+                'customer_id' => 'customerX',
+                'ticket_number' => $ticket,
+                'event_type_id' => 'commit_created',
+                'started_at' => Carbon::parse('2026-07-16 13:00'),
+                'ended_at' => Carbon::parse("2026-07-16 $end"),
+            ]);
+            $event->id = $index + 1;
+            $event->setRelation('eventType', $eventType);
+            $events[] = $event;
+        }
+
+        return $events;
+    };
+
+    $inOrder = (new ActivityProjector)->project(collect($makeEvents()), collect());
+    $reversed = (new ActivityProjector)->project(collect(array_reverse($makeEvents())), collect());
+
+    $signature = fn ($activities) => $activities
+        ->map(fn ($activity) => $activity->ticket_number.'|'.$activity->started_at->format('H:i').'|'.$activity->ended_at->format('H:i').'|'.$activity->events->pluck('id')->sort()->implode(','))
+        ->sort()->values()->all();
+    expect($signature($reversed))->toBe($signature($inOrder))
+        ->and($signature($inOrder))->toBe(['TIC-3|13:20|13:30|1', 'TIC-4|13:00|13:20|2,3']);
+});
+
+test('a ticketless event joins the nearest activity of its customer, not the one projected last', function () {
+    $nearest = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:10'),
+    ]);
+    $nearest->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $earlier = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'pr_commented',
+        'started_at' => Carbon::parse('2026-07-16 08:40'),
+        'ended_at' => Carbon::parse('2026-07-16 09:00'),
+    ]);
+    $earlier->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 2]));
+    $ticketless = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => null,
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:14'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $ticketless->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 3]));
+
+    $activities = (new ActivityProjector)->project(collect([$nearest, $earlier, $ticketless]), collect());
+
+    $periods = $activities
+        ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
+        ->all();
+    expect($periods)->toBe(['TIC-1 09:00-09:30', 'TIC-2 08:40-09:00'])
+        ->and($activities[0]->events->all())->toBe([$nearest, $ticketless]);
+});
+
+test('a ticketless event without preceding work joins the nearest following activity of its customer', function () {
+    $later = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:20'),
+        'ended_at' => Carbon::parse('2026-07-16 09:30'),
+    ]);
+    $later->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 1]));
+    $nearest = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'pr_commented',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:20'),
+    ]);
+    $nearest->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 2]));
+    $ticketless = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => null,
+        'event_type_id' => 'browser_focus',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:10'),
+    ]);
+    $ticketless->setRelation('eventType', new EventType(['id' => 'browser_focus', 'weight' => 3]));
+
+    $activities = (new ActivityProjector)->project(collect([$later, $nearest, $ticketless]), collect());
+
+    $periods = $activities
+        ->map(fn ($activity) => $activity->ticket_number.' '.$activity->started_at->format('H:i').'-'.$activity->ended_at->format('H:i'))
+        ->all();
+    expect($periods)->toBe(['TIC-1 09:20-09:30', 'TIC-2 09:00-09:20'])
+        ->and($activities[1]->events->all())->toBe([$nearest, $ticketless]);
+});
+
+test('a fully covered event is kept as evidence on the covering activity of its own ticket', function () {
+    $otherTicket = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-1',
+        'event_type_id' => 'branch_created',
+        'started_at' => Carbon::parse('2026-07-16 09:20'),
+        'ended_at' => Carbon::parse('2026-07-16 09:40'),
+    ]);
+    $otherTicket->setRelation('eventType', new EventType(['id' => 'branch_created', 'weight' => 1]));
+    $thirdTicket = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-3',
+        'event_type_id' => 'branch_created',
+        'started_at' => Carbon::parse('2026-07-16 09:40'),
+        'ended_at' => Carbon::parse('2026-07-16 10:00'),
+    ]);
+    $thirdTicket->setRelation('eventType', new EventType(['id' => 'branch_created', 'weight' => 1]));
+    $ownTicket = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'commit_created',
+        'started_at' => Carbon::parse('2026-07-16 09:00'),
+        'ended_at' => Carbon::parse('2026-07-16 09:20'),
+    ]);
+    $ownTicket->setRelation('eventType', new EventType(['id' => 'commit_created', 'weight' => 2]));
+    $covered = new Event([
+        'user_id' => 1,
+        'customer_id' => 'customerX',
+        'ticket_number' => 'TIC-2',
+        'event_type_id' => 'pr_commented',
+        'started_at' => Carbon::parse('2026-07-16 09:10'),
+        'ended_at' => Carbon::parse('2026-07-16 09:45'),
+    ]);
+    $covered->setRelation('eventType', new EventType(['id' => 'pr_commented', 'weight' => 50]));
+
+    $activities = (new ActivityProjector)->project(collect([$otherTicket, $thirdTicket, $ownTicket, $covered]), collect());
+
+    expect($activities)->toHaveCount(3)
+        ->and($activities[0]->events->all())->toBe([$otherTicket])
+        ->and($activities[1]->events->all())->toBe([$thirdTicket])
+        ->and($activities[2]->ticket_number)->toBe('TIC-2')
+        ->and($activities[2]->events->all())->toBe([$ownTicket, $covered]);
+});

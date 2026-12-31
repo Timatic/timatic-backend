@@ -46,7 +46,9 @@ class ActivityProjector
 
         $sorted = $events->sort(function (Event $a, Event $b) {
             return ((int) $a->eventType?->weight <=> (int) $b->eventType?->weight)
-                ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp();
+                ?: $a->effectiveStart()->getTimestamp() <=> $b->effectiveStart()->getTimestamp()
+                ?: $a->ended_at->getTimestamp() <=> $b->ended_at->getTimestamp()
+                ?: $a->id <=> $b->id;
         })->values();
 
         [$this->plannedEvents, $observedEvents] = $sorted->partition(fn (Event $event) => $event->eventType?->is_planned === true)->all();
@@ -151,9 +153,11 @@ class ActivityProjector
 
         if ($newActivityPartsWithoutOverlap->isEmpty() && $customerId !== null) {
             $this->activities
-                ->first(fn (Activity $activity) => $activity->customer_id === $customerId
+                ->filter(fn (Activity $activity) => $activity->customer_id === $customerId
                     && $activity->started_at->lt($event->ended_at)
                     && $activity->ended_at->gt($event->effectiveStart()))
+                ->sortByDesc(fn (Activity $activity) => $activity->ticket_number === $newActivity->ticket_number)
+                ->first()
                 ?->events->push($event);
         }
     }
@@ -201,6 +205,7 @@ class ActivityProjector
             ->filter(fn (Activity $a) => $a->ended_at->isBefore($eventEnd)
                 && $a->ended_at->copy()->addMinutes(self::CHAIN_GAP_MINUTES)->isAfter($eventStart)
             )
+            ->sortBy('ended_at')
             ->last();
 
         if ($precedingActivity && $matches($precedingActivity)) {
@@ -211,6 +216,7 @@ class ActivityProjector
             ->filter(fn (Activity $a) => $a->started_at->isAfter($eventStart)
                 && $a->started_at->copy()->subMinutes(self::CHAIN_GAP_MINUTES)->isBefore($eventEnd)
             )
+            ->sortBy('started_at')
             ->first();
 
         if ($followingActivity && $matches($followingActivity)) {
