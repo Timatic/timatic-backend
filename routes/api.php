@@ -32,7 +32,7 @@ use App\Http\Controllers\Integrations\TicketController;
 use App\Http\Controllers\Overtimes\ApproveOvertimeController;
 use App\Http\Controllers\Overtimes\MarkOvertimeAsExportedController;
 use App\Http\Controllers\Overtimes\OvertimeController;
-use App\Http\Controllers\Planning\ContractHoursController;
+use App\Http\Controllers\Planning\EmploymentHoursController;
 use App\Http\Controllers\Planning\GetBudgetPlanningsController;
 use App\Http\Controllers\Planning\PlanController;
 use App\Http\Controllers\Reports\GetDailyProgressController;
@@ -139,8 +139,8 @@ Route::middleware([
     Route::get('git-repository-mappings', [GitRepositoryMappingController::class, 'index'])->name('git-repository-mappings.index');
 
     Route::middleware(EnsureFeatureIsEnabled::class.':capacity_planning')->group(function () {
-        Route::apiResource('contract-hours', ContractHoursController::class)
-            ->parameters(['contract-hours' => 'contractHours'])
+        Route::apiResource('employment-hours', EmploymentHoursController::class)
+            ->parameters(['employment-hours' => 'employmentHours'])
             ->except('show');
 
         Route::apiResource('plans', PlanController::class)->except('show');

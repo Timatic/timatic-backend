@@ -8,13 +8,13 @@ readonly class BudgetPlanningMonth
 {
     public function __construct(
         public int $month,
-        public ?int $contractMinutes,
+        public ?int $initialMinutes,
         public int $bookedMinutes,
         public int $plannedMinutes,
     ) {}
 
     public function getRemainingMinutes(): int
     {
-        return (int) $this->contractMinutes - $this->bookedMinutes - $this->plannedMinutes;
+        return (int) $this->initialMinutes - $this->bookedMinutes - $this->plannedMinutes;
     }
 }

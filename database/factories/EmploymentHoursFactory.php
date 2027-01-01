@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Models\ContractHours;
+use App\Models\EmploymentHours;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<ContractHours>
+ * @extends Factory<EmploymentHours>
  */
-class ContractHoursFactory extends Factory
+class EmploymentHoursFactory extends Factory
 {
     /**
      * @return array<string, mixed>

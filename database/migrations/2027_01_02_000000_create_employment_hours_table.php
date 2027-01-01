@@ -10,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('contract_hours', function (Blueprint $table) {
+        Schema::create('employment_hours', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->date('effective_from');
@@ -22,6 +22,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('contract_hours');
+        Schema::dropIfExists('employment_hours');
     }
 };

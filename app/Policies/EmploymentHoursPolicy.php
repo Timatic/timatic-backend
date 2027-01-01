@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
-use App\Models\ContractHours;
+use App\Models\EmploymentHours;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 
-class ContractHoursPolicy
+class EmploymentHoursPolicy
 {
     public function viewAny(Authorizable $user): bool
     {
@@ -19,12 +19,12 @@ class ContractHoursPolicy
         return $user->can('users.update');
     }
 
-    public function update(Authorizable $user, ContractHours $contractHours): bool
+    public function update(Authorizable $user, EmploymentHours $employmentHours): bool
     {
         return $user->can('users.update');
     }
 
-    public function delete(Authorizable $user, ContractHours $contractHours): bool
+    public function delete(Authorizable $user, EmploymentHours $employmentHours): bool
     {
         return $user->can('users.update');
     }

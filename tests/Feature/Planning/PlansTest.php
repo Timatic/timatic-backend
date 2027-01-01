@@ -17,7 +17,7 @@ it('has no planning endpoints while the feature is off', function (string $route
     $this->loginUser(permissions: ['plans.read', 'users.update']);
 
     $this->getJson(route($route, ['filter' => ['year' => 2027]]))->assertNotFound();
-})->with(['plans.index', 'contract-hours.index', 'budget-plannings.index']);
+})->with(['plans.index', 'employment-hours.index', 'budget-plannings.index']);
 
 it('lists the plans that overlap a date range', function () {
     $this->loginUser(permissions: ['plans.read']);

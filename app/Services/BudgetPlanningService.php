@@ -80,7 +80,7 @@ class BudgetPlanningService
 
             return new BudgetPlanningMonth(
                 month: $month,
-                contractMinutes: $budget->renewal_frequency === 'monthly'
+                initialMinutes: $budget->renewal_frequency === 'monthly'
                     ? (int) $periods
                         ->filter(fn (Period $period): bool => $this->toLocal($period->getStartDate())->isSameMonth($monthStart))
                         ->sum(fn (Period $period): int => $period->getInitialMinutes())
@@ -188,7 +188,7 @@ class BudgetPlanningService
             ->whereIn('budget_id', $budgetIds)
             ->where('ends_on', '>=', $today->toDateString())
             ->whereHas('user')
-            ->with('user.contractHours')
+            ->with('user.employmentHours')
             ->get()
             ->toBase()
             ->groupBy('budget_id')
@@ -201,7 +201,7 @@ class BudgetPlanningService
 
                     for (; $day->lessThanOrEqualTo($plan->ends_on); $day = $day->addDay()) {
                         $date = $day->toDateString();
-                        $minutesPerDay[$date] = ($minutesPerDay[$date] ?? 0) + min($plan->minutes_per_day, $plan->user->getContractMinutesOn($day));
+                        $minutesPerDay[$date] = ($minutesPerDay[$date] ?? 0) + min($plan->minutes_per_day, $plan->user->getEmploymentMinutesOn($day));
                     }
                 }
 

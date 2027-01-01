@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Models\Budget;
 use App\Models\BudgetType;
 use App\Models\BudgetVersion;
-use App\Models\ContractHours;
+use App\Models\EmploymentHours;
 use App\Models\Entry;
 use App\Models\Plan;
 use App\Models\User;
@@ -20,7 +20,7 @@ beforeEach(function () {
     $this->loginUser(permissions: ['plans.read']);
 });
 
-it('compares booked and planned hours per month with the contract of a monthly budget', function () {
+it('compares booked and planned hours per month with the hours of a monthly budget', function () {
     // Given a budget of 40 hours a month, raised to 50 hours from April
     $budget = Budget::factory()
         ->has(BudgetVersion::factory()->state(['title' => 'Support', 'initial_minutes' => 2400, 'effective_from' => '2026-11-30 23:00:00', 'effective_to' => '2027-03-31 21:59:59']))
@@ -33,7 +33,7 @@ it('compares booked and planned hours per month with the contract of a monthly b
     Entry::factory()->create(['budget_id' => $budget->id, 'started_at' => '2027-03-09 08:00:00', 'ended_at' => '2027-03-09 09:00:00', 'minutes_spent' => 60, 'is_internal' => false]);
 
     // And an employee who is free on Wednesday and works four hours on Friday, planned from yesterday until Friday and one day in April
-    $user = User::factory()->has(ContractHours::factory()->state(['minutes_per_weekday' => [480, 480, 0, 480, 240, 0, 0]]))->create();
+    $user = User::factory()->has(EmploymentHours::factory()->state(['minutes_per_weekday' => [480, 480, 0, 480, 240, 0, 0]]))->create();
     Plan::factory()->create(['user_id' => $user->id, 'customer_id' => $budget->customer_id, 'budget_id' => $budget->id, 'starts_on' => '2027-03-08', 'ends_on' => '2027-03-14', 'minutes_per_day' => 480]);
     Plan::factory()->create(['user_id' => $user->id, 'customer_id' => $budget->customer_id, 'budget_id' => $budget->id, 'starts_on' => '2027-04-01', 'ends_on' => '2027-04-01', 'minutes_per_day' => 120]);
 
@@ -42,10 +42,10 @@ it('compares booked and planned hours per month with the contract of a monthly b
 
     // Then booked hours count until yesterday, planned hours from today and only on working days
     expect($attributes['months'])->toHaveCount(12)
-        ->and($attributes['months'][0])->toBe(['month' => 1, 'contractMinutes' => 2400, 'bookedMinutes' => 0, 'plannedMinutes' => 0])
-        ->and($attributes['months'][1])->toBe(['month' => 2, 'contractMinutes' => 2400, 'bookedMinutes' => 60, 'plannedMinutes' => 0])
-        ->and($attributes['months'][2])->toBe(['month' => 3, 'contractMinutes' => 2400, 'bookedMinutes' => 480, 'plannedMinutes' => 1200])
-        ->and($attributes['months'][3])->toBe(['month' => 4, 'contractMinutes' => 3000, 'bookedMinutes' => 0, 'plannedMinutes' => 120])
+        ->and($attributes['months'][0])->toBe(['month' => 1, 'initialMinutes' => 2400, 'bookedMinutes' => 0, 'plannedMinutes' => 0])
+        ->and($attributes['months'][1])->toBe(['month' => 2, 'initialMinutes' => 2400, 'bookedMinutes' => 60, 'plannedMinutes' => 0])
+        ->and($attributes['months'][2])->toBe(['month' => 3, 'initialMinutes' => 2400, 'bookedMinutes' => 480, 'plannedMinutes' => 1200])
+        ->and($attributes['months'][3])->toBe(['month' => 4, 'initialMinutes' => 3000, 'bookedMinutes' => 0, 'plannedMinutes' => 120])
         ->and($attributes['title'])->toBe('Support')
         ->and($attributes['carriedMinutes'])->toBe(-300)
         ->and($attributes['balanceMinutes'])->toBe(-300 + 3 * 2400 + 3000 - 60 - 480 - 1200 - 120)
@@ -79,7 +79,7 @@ it('gives a one-time budget its balance at the end, with a future settlement', f
     $attributes = $this->getJson(route('budget-plannings.index', ['filter' => ['year' => 2027]]))->assertOk()->json('data.0.attributes');
 
     expect($attributes['months'])->toHaveCount(4)
-        ->and($attributes['months'][3])->toBe(['month' => 4, 'contractMinutes' => null, 'bookedMinutes' => -120, 'plannedMinutes' => 0])
+        ->and($attributes['months'][3])->toBe(['month' => 4, 'initialMinutes' => null, 'bookedMinutes' => -120, 'plannedMinutes' => 0])
         ->and($attributes['carriedMinutes'])->toBeNull()
         ->and($attributes['balanceMinutes'])->toBe(6000 - 480 + 120)
         ->and($attributes['plannedUntil'])->toBeNull()

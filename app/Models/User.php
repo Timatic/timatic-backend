@@ -34,7 +34,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property ?Carbon $deleted_at
  * @property ?Team $team
  * @property Collection<int, Permission> $permissions
- * @property Collection<int, ContractHours> $contractHours
+ * @property Collection<int, EmploymentHours> $employmentHours
  */
 class User extends \Illuminate\Foundation\Auth\User implements FilamentUser, HasName
 {
@@ -84,20 +84,20 @@ class User extends \Illuminate\Foundation\Auth\User implements FilamentUser, Has
     }
 
     /**
-     * @return HasMany<ContractHours, $this>
+     * @return HasMany<EmploymentHours, $this>
      */
-    public function contractHours(): HasMany
+    public function employmentHours(): HasMany
     {
-        return $this->hasMany(ContractHours::class)->orderByDesc('effective_from');
+        return $this->hasMany(EmploymentHours::class)->orderByDesc('effective_from');
     }
 
-    public function getContractMinutesOn(CarbonInterface $date): int
+    public function getEmploymentMinutesOn(CarbonInterface $date): int
     {
-        $contractHours = $this->contractHours->first(
-            fn (ContractHours $contractHours): bool => $contractHours->effective_from->toDateString() <= $date->toDateString()
+        $employmentHours = $this->employmentHours->first(
+            fn (EmploymentHours $employmentHours): bool => $employmentHours->effective_from->toDateString() <= $date->toDateString()
         );
 
-        return $contractHours->minutes_per_weekday[$date->dayOfWeekIso - 1] ?? 0;
+        return $employmentHours->minutes_per_weekday[$date->dayOfWeekIso - 1] ?? 0;
     }
 
     public function getFullNameAttribute(): string

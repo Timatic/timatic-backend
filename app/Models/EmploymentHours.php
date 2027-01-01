@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Carbon\Carbon;
-use Database\Factories\ContractHoursFactory;
+use Database\Factories\EmploymentHoursFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,12 +19,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?Carbon $updated_at
  * @property User $user
  */
-class ContractHours extends Model
+class EmploymentHours extends Model
 {
-    /** @use HasFactory<ContractHoursFactory> */
+    /** @use HasFactory<EmploymentHoursFactory> */
     use HasFactory;
 
-    protected $table = 'contract_hours';
+    protected $table = 'employment_hours';
 
     protected $fillable = [
         'user_id',

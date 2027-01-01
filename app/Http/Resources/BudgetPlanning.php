@@ -40,7 +40,7 @@ class BudgetPlanning extends JsonApiResource
             'plannedUntil' => $this->plannedUntil?->toDateString(),
             'months' => $this->months->map(fn (BudgetPlanningMonth $month): array => [
                 'month' => $month->month,
-                'contractMinutes' => $month->contractMinutes,
+                'initialMinutes' => $month->initialMinutes,
                 'bookedMinutes' => $month->bookedMinutes,
                 'plannedMinutes' => $month->plannedMinutes,
             ])->all(),

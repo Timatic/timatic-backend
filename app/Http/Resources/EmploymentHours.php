@@ -7,13 +7,13 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 
 /**
- * @mixin \App\Models\ContractHours
+ * @mixin \App\Models\EmploymentHours
  */
-class ContractHours extends JsonApiResource
+class EmploymentHours extends JsonApiResource
 {
     public function toType(Request $request): string
     {
-        return 'contractHours';
+        return 'employmentHours';
     }
 
     /**
