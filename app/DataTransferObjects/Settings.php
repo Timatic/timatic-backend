@@ -11,6 +11,7 @@ readonly class Settings
         public ?float $defaultHourlyRate,
         public bool $descriptionIsOptionalWithTicket,
         public bool $budgetPortalIsEnabled,
+        public int $entriesLockedAfterDays,
         public array $registered = [],
     ) {}
 }

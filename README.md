@@ -25,7 +25,7 @@ erDiagram
 
 **Budgets** are allocated time: hours a customer bought, or hours set aside for an internal project. A budget's price and hours live in versions valid from a date, so a change never rewrites the past. Periods are the renewal windows and are derived on demand from the budget's start, end and renewal frequency. An entry consumes its minutes spent from the period it starts in; an entry without a budget is internal or paid per hour.
 
-**Suggestions** exist because people forget to book hours. Integrations send events (commits, issue transitions, meetings, browser focus) and every event rebuilds the user's day: events become activities, the strongest evidence claiming each minute first, and activities of one customer chain into suggestions the user accepts or dismisses. Accepting creates the entry.
+**Suggestions** exist because people forget to book hours. Integrations send events (commits, issue transitions, meetings, browser focus) and every event rebuilds the user's day: events become activities, the strongest evidence getting each minute first, and activities of one customer chain into suggestions the user accepts or dismisses. Accepting creates the entry.
 
 The full rules, each pinned by a test, live in [`docs/`](./docs/README.md): start with the [glossary](./docs/GLOSSARY.md), then [budgets](./docs/budgets/overview.md), [entries](./docs/entries/overview.md) and [suggestions](./docs/suggestions/overview.md).
 
@@ -80,12 +80,13 @@ php artisan db:seed --class=DummySeeder
 
 ### API documentation
 
-`/docs` serves the committed `public/api.json`, which the `export-api-docs` workflow regenerates with [Scramble Pro](https://scramble.dedoc.co/pro) on pushes to `main`. Pro is not in `composer.json`, so locally `/docs` shows the free Scramble output, without filter, include and pagination parameters.
+`/docs` serves the committed `public/api.json`, which the `export-api-docs` workflow regenerates with [Scramble](https://scramble.dedoc.co) on pushes to `main`. Locally `/docs` is generated on every request.
 
-To regenerate `public/api.json` locally, set the license credentials once and run the export. It installs Pro temporarily and restores `composer.json`/`composer.lock` afterwards:
+The filters, includes, sorts and pagination of Spatie Query Builder endpoints are documented by `QueryBuilderParametersExtractor`. It reads the controller source, so pass literal names to `allowedFilters()`, `allowedIncludes()` and `allowedSorts()`.
+
+To regenerate `public/api.json` by hand:
 
 ```bash
-composer config -g http-basic.satis.dedoc.co <username> <password>
 composer docs:api
 ```
 
@@ -110,6 +111,22 @@ events it missed; their days are rebuilt into suggestions as they come in:
 
 ```bash
 php artisan google-calendar:sync --since=2026-11-27
+```
+
+### Fetch missed Google Meet calls
+
+Every call is stored by a job of its own. A call that failed, for instance because the calendar
+was out of reach, is a failed job that can be retried:
+
+```bash
+php artisan queue:retry all
+```
+
+The scheduled sync looks back a day. Fetch the calls it missed in a longer outage; Google keeps
+them for 30 days:
+
+```bash
+php artisan google-meet:sync --since=2026-11-27
 ```
 
 ## License

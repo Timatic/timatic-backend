@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Entry;
 use App\Models\EntrySuggestion;
 use App\Models\Event;
+use App\Models\Integration;
 use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
@@ -423,7 +424,20 @@ it('books a calendar item on the customer its attendees work for', function () {
     expect(Event::sole()->customer_id)->toEqual($customer->id);
 });
 
+it('fetches nothing once the google calendar integration is deleted', function () {
+    GoogleCalendarConnection::factory()->create();
+
+    $mock = MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => []]),
+    ]);
+
+    $this->artisan('google-calendar:sync')->assertSuccessful();
+
+    $mock->assertNothingSent();
+});
+
 it('fetches the events since a given date to recover missed suggestions', function () {
+    Integration::factory()->create(['type' => 'google_calendar']);
     GoogleCalendarConnection::factory()->create();
 
     MockClient::global([
@@ -443,4 +457,63 @@ it('fetches the events since a given date to recover missed suggestions', functi
     $this->artisan('google-calendar:sync', ['--since' => now()->subWeek()->toDateString()])->assertSuccessful();
 
     expect(Event::sole()->title)->toBe('Sprint review');
+});
+
+it('does not create an event for an invitation the user declined', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'declined-by-user',
+                    'status' => 'confirmed',
+                    'summary' => 'Declined by the user',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'attendees' => [['email' => 'me@example.org', 'self' => true, 'responseStatus' => 'declined']],
+                ],
+                [
+                    'id' => 'declined-by-colleague',
+                    'status' => 'confirmed',
+                    'summary' => 'Declined by a colleague',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'attendees' => [
+                        ['email' => 'me@example.org', 'self' => true, 'responseStatus' => 'accepted'],
+                        ['email' => 'jan@example.org', 'responseStatus' => 'declined'],
+                    ],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::sole()->title)->toBe('Declined by a colleague');
+});
+
+it('stores a calendar item as planned work with the code of its meet call', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'summary' => 'Standup',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    $event = Event::sole();
+    expect($event->meta_data['meetingCode'])->toBe('abc-defg-hij')
+        ->and($event->eventType?->is_planned)->toBeTrue();
 });

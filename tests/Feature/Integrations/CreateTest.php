@@ -10,7 +10,7 @@ use Spatie\Permission\Models\Role;
 
 it('creates an integration without a title', function () {
     $user = User::factory()->create();
-    $user->assignRole(Role::findOrCreate('super_admin'));
+    $user->assignRole(Role::findOrCreate('admin'));
     $this->actingAs($user);
     Filament::setCurrentPanel('admin');
 

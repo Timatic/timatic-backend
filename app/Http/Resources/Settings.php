@@ -19,6 +19,7 @@ class Settings extends JsonApiResource
             'defaultHourlyRate' => $this->defaultHourlyRate,
             'descriptionIsOptionalWithTicket' => $this->descriptionIsOptionalWithTicket,
             'budgetPortalIsEnabled' => $this->budgetPortalIsEnabled,
+            'entriesLockedAfterDays' => $this->entriesLockedAfterDays,
         ];
     }
 

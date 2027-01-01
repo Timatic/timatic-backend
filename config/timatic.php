@@ -8,7 +8,8 @@ return [
         'end' => '18:00',
         'days' => [1, 2, 3, 4, 5],
     ],
-    'entries_locked_after_days' => 10,
+    'entries_locked_after_days' => (int) env('ENTRIES_LOCKED_AFTER_DAYS', 10),
+    'months_are_closed' => (bool) env('MONTHS_ARE_CLOSED', true),
     'month-end_closing_day_of_month' => 6,
     'extended_closing_day_of_month' => 15,
     'feature' => [

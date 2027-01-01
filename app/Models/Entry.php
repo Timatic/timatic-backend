@@ -26,7 +26,7 @@ use InvalidArgumentException;
  * @property string $ticket_number
  * @property string $ticket_title
  * @property string $ticket_type
- * @property string $customer_id
+ * @property int $customer_id
  * @property ?string $customer_name
  * @property ?string $hourly_rate
  * @property ?bool $had_emergency_shift

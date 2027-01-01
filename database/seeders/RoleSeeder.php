@@ -10,17 +10,11 @@ class RoleSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->seedSuperAdminRole();
         $this->seedAdminRole();
         $this->seedFinanceRole();
         $this->seedAccountManagerRole();
         $this->seedEmployeeRole();
         $this->seedTeamLeadRole();
-    }
-
-    private function seedSuperAdminRole(): void
-    {
-        Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
     }
 
     private function seedAdminRole(): void

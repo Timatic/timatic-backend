@@ -38,6 +38,15 @@ it('returns whether the budget portal is enabled', function () {
         ->assertJsonPath('data.attributes.budgetPortalIsEnabled', true);
 });
 
+it('returns after how many days entries are locked', function () {
+    $this->loginUser();
+    config(['timatic.entries_locked_after_days' => 365]);
+
+    $this->getJson('settings')
+        ->assertSuccessful()
+        ->assertJsonPath('data.attributes.entriesLockedAfterDays', 365);
+});
+
 it('includes the attributes that packages registered', function () {
     $this->loginUser();
     app(SettingsRegistry::class)->register('subscription', fn (): array => ['plan' => 'team']);

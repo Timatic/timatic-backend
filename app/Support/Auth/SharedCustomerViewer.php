@@ -23,12 +23,4 @@ class SharedCustomerViewer extends GenericUser implements Authorizable
     {
         return $abilities === 'budgets.read';
     }
-
-    /**
-     * Filament Shield's super admin gate asks every principal for its role.
-     */
-    public function hasRole(string $role): bool
-    {
-        return false;
-    }
 }

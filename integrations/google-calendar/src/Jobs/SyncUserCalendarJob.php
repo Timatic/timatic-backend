@@ -64,7 +64,7 @@ class SyncUserCalendarJob implements ShouldQueue
             ->get();
 
         foreach ($calendarEvents as $calendarEvent) {
-            if ($calendarEvent->isPrivate()) {
+            if ($calendarEvent->isPrivate() || $calendarEvent->isDeclined) {
                 continue;
             }
 
@@ -94,7 +94,10 @@ class SyncUserCalendarJob implements ShouldQueue
                     ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
-                'meta_data' => ['googleEventId' => $calendarEvent->googleEventId],
+                'meta_data' => [
+                    'googleEventId' => $calendarEvent->googleEventId,
+                    'meetingCode' => $calendarEvent->meetingCode,
+                ],
             ]);
         }
     }
