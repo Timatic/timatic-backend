@@ -22,6 +22,8 @@ class BudgetSeeder extends Seeder
     {
         $this->faker = Factory::create('nl_NL');
 
+        BudgetType::query()->whereKey('support')->update(['unused_hours_expire' => true]);
+
         $customers = Customer::where('id', '>', 1)->get();
         $budgetTypes = BudgetType::whereNot('id', BudgetType::LEAVE)->get();
 
