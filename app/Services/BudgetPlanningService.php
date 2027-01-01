@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\DataTransferObjects\BudgetPlanning;
 use App\DataTransferObjects\BudgetPlanningMonth;
 use App\Models\Budget;
 use App\Models\Period;
@@ -20,7 +19,7 @@ use stdClass;
 class BudgetPlanningService
 {
     /**
-     * @return Collection<int, BudgetPlanning>
+     * @return Collection<int, BudgetPlanningMonth>
      */
     public function forYear(int $year): Collection
     {
@@ -36,25 +35,12 @@ class BudgetPlanningService
         $bookedMinutes = $this->getBookedMinutesPerMonth($budgets->modelKeys(), $yearStart);
         $plannedMinutes = $this->getPlannedMinutesPerDay($budgets->modelKeys());
 
-        return $budgets->toBase()->map(fn (Budget $budget): BudgetPlanning => $this->createPlanning(
+        return $budgets->toBase()->flatMap(fn (Budget $budget): Collection => $this->createMonths(
             $budget,
             $yearStart,
             $bookedMinutes->get($budget->id),
             $plannedMinutes->get($budget->id, new Collection),
         ));
-    }
-
-    /**
-     * @param  Collection<string, int>  $plannedMinutes
-     */
-    private function createPlanning(Budget $budget, CarbonImmutable $yearStart, ?stdClass $bookedMinutes, Collection $plannedMinutes): BudgetPlanning
-    {
-        return new BudgetPlanning(
-            budget: $budget,
-            year: $yearStart->year,
-            plannedUntil: $this->getLastPlannedDate($plannedMinutes, $yearStart, $yearStart->addYear()),
-            months: $this->createMonths($budget, $yearStart, $bookedMinutes, $plannedMinutes),
-        );
     }
 
     /**
@@ -82,12 +68,18 @@ class BudgetPlanningService
             $startingPeriods = $this->getPeriodsStartingIn($monthStart, $periods);
             $monthsBooked = new Collection(range($includesEarlier ? 0 : $month, $includesLater ? 13 : $month));
 
+            $countedFrom = $includesEarlier ? null : $monthStart;
+            $countedUntil = $includesLater ? null : $monthStart->addMonth();
+
             $planningMonth = new BudgetPlanningMonth(
+                budgetId: $budget->id,
+                year: $yearStart->year,
                 month: $month,
                 startBalanceMinutes: $this->losesUnusedHours($budget) && $startingPeriods->isNotEmpty() ? 0 : $balanceMinutes,
                 initialMinutes: $this->sumInitialMinutes($startingPeriods),
                 bookedMinutes: (int) $monthsBooked->sum(fn (int $index): int => (int) ($bookedMinutes->{"minutes_{$index}"} ?? 0)),
-                plannedMinutes: $this->sumPlannedMinutes($plannedMinutes, $includesEarlier ? null : $monthStart, $includesLater ? null : $monthStart->addMonth()),
+                plannedMinutes: $this->sumPlannedMinutes($plannedMinutes, $countedFrom, $countedUntil),
+                lastPlannedDate: $this->getLastPlannedDate($plannedMinutes, $countedFrom, $countedUntil),
             );
 
             $months->push($planningMonth);
@@ -233,7 +225,7 @@ class BudgetPlanningService
     /**
      * @param  Collection<string, int>  $plannedMinutes
      */
-    private function getLastPlannedDate(Collection $plannedMinutes, CarbonImmutable $from, CarbonImmutable $until): ?CarbonImmutable
+    private function getLastPlannedDate(Collection $plannedMinutes, ?CarbonImmutable $from, ?CarbonImmutable $until): ?CarbonImmutable
     {
         $date = $this->filterPlannedMinutes($plannedMinutes, $from, $until)->filter()->keys()->max();
 
