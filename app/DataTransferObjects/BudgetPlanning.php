@@ -20,6 +20,7 @@ readonly class BudgetPlanning
         public int $initialMinutes,
         public ?int $carriedMinutes,
         public int $balanceMinutes,
+        public CarbonImmutable $balanceDate,
         public ?CarbonImmutable $plannedUntil,
     ) {}
 }

@@ -36,6 +36,7 @@ class BudgetPlanning extends JsonApiResource
             'unusedHoursExpire' => ! $this->budget->hasRunningBalance(),
             'carriedMinutes' => $this->carriedMinutes,
             'balanceMinutes' => $this->balanceMinutes,
+            'balanceDate' => $this->balanceDate->toDateString(),
             'plannedUntil' => $this->plannedUntil?->toDateString(),
             'months' => $this->months->map(fn (BudgetPlanningMonth $month): array => [
                 'month' => $month->month,

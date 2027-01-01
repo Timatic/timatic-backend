@@ -114,6 +114,7 @@ class BudgetPlanningService
             initialMinutes: $budget->activeVersion(Carbon::instance($yearStart->setMonth($referenceMonth)))->initial_minutes,
             carriedMinutes: $carriedMinutes,
             balanceMinutes: (int) $carriedMinutes + (int) $monthsInBalance->sum(fn (BudgetPlanningMonth $month): int => $month->getRemainingMinutes()),
+            balanceDate: $yearStart->setMonth($balanceMonth)->endOfMonth()->min($this->getEnd($budget)),
             plannedUntil: $plannedUntil,
         );
     }
@@ -145,6 +146,7 @@ class BudgetPlanningService
             initialMinutes: $period->getInitialMinutes(),
             carriedMinutes: $carriedMinutes,
             balanceMinutes: $period->getInitialMinutes() + (int) $carriedMinutes - $this->getUsedMinutes($budget, $plannedMinutes, $periodStart, $usedUntil),
+            balanceDate: $periodEnd,
             plannedUntil: $this->getLastPlannedDate($plannedMinutes, $periodStart, $usedUntil),
         );
     }
