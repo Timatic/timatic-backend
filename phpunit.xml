@@ -29,6 +29,9 @@
     <testsuite name="Topdesk">
       <directory suffix="Test.php">./integrations/topdesk/tests</directory>
     </testsuite>
+    <testsuite name="AzureDevOps">
+      <directory suffix="Test.php">./integrations/azure-devops/tests</directory>
+    </testsuite>
   </testsuites>
   <php>
     <ini name="memory_limit" value="-1"/>
