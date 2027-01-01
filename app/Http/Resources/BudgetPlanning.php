@@ -33,10 +33,10 @@ class BudgetPlanning extends JsonApiResource
             'title' => $this->budget->activeVersion()->title,
             'renewalFrequency' => $this->budget->renewal_frequency,
             'initialMinutes' => $this->initialMinutes,
-            'unusedHoursExpire' => ! $this->budget->carriesOverUnusedHours(),
+            'unusedHoursExpire' => ! $this->budget->hasRunningBalance(),
             'carriedMinutes' => $this->carriedMinutes,
             'balanceMinutes' => $this->balanceMinutes,
-            'balanceDate' => $this->balanceDate->toDateString(),
+            'plannedUntil' => $this->plannedUntil?->toDateString(),
             'months' => $this->months->map(fn (BudgetPlanningMonth $month): array => [
                 'month' => $month->month,
                 'contractMinutes' => $month->contractMinutes,

@@ -48,8 +48,9 @@ it('compares booked and planned hours per month with the contract of a monthly b
         ->and($attributes['months'][3])->toBe(['month' => 4, 'contractMinutes' => 3000, 'bookedMinutes' => 0, 'plannedMinutes' => 120])
         ->and($attributes['title'])->toBe('Support')
         ->and($attributes['carriedMinutes'])->toBe(-300)
-        ->and($attributes['balanceMinutes'])->toBe(-300 + 3 * 2400 - 60 - 480 - 1200)
-        ->and($attributes['balanceDate'])->toBe('2027-03-31');
+        ->and($attributes['balanceMinutes'])->toBe(-300 + 3 * 2400 + 3000 - 60 - 480 - 1200 - 120)
+        ->and($attributes['initialMinutes'])->toBe(2400)
+        ->and($attributes['plannedUntil'])->toBe('2027-04-01');
 });
 
 it('starts every month at zero when unused hours expire', function () {
@@ -79,7 +80,7 @@ it('gives a one-time budget its balance at the end, with a future settlement', f
         ->and($attributes['months'][3])->toBe(['month' => 4, 'contractMinutes' => null, 'bookedMinutes' => -120, 'plannedMinutes' => 0])
         ->and($attributes['carriedMinutes'])->toBeNull()
         ->and($attributes['balanceMinutes'])->toBe(6000 - 480 + 120)
-        ->and($attributes['balanceDate'])->toBe('2027-04-30');
+        ->and($attributes['plannedUntil'])->toBeNull();
 });
 
 it('gives a yearly budget the balance at the end of the running period', function () {
@@ -93,5 +94,5 @@ it('gives a yearly budget the balance at the end of the running period', functio
         ->assertOk()
         ->assertJsonPath('data.0.attributes.carriedMinutes', -600)
         ->assertJsonPath('data.0.attributes.balanceMinutes', 6000 - 600 - 480)
-        ->assertJsonPath('data.0.attributes.balanceDate', '2027-05-31');
+        ->assertJsonPath('data.0.attributes.plannedUntil', null);
 });
