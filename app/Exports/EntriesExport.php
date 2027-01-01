@@ -59,7 +59,10 @@ class EntriesExport implements ExportInterface
     public function collection(): Collection
     {
         $entries = Entry::query()
-            ->whereBetween('started_at', [$this->start, $this->end])
+            ->whereBetween('started_at', [
+                $this->start->clone()->setTimezone(config('app.timezone')),
+                $this->end->clone()->setTimezone(config('app.timezone')),
+            ])
             ->with('budget')
             ->orderBy('started_at')
             ->get();
@@ -70,7 +73,7 @@ class EntriesExport implements ExportInterface
 
         foreach ($entries as $entry) {
             $row = new EntryExportRow;
-            $row->startedAt = $entry->started_at->format('d-m-Y');
+            $row->startedAt = $entry->started_at->clone()->setTimezone(config('timatic.preferred_timezone'))->format('d-m-Y');
             $row->ticketNumber = $entry->ticket_number;
             $row->ticketType = $entry->ticket_type;
             $row->customerExternalId = $entry->customer->external_id

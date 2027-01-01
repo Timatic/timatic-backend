@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use App\DataTransferObjects\BudgetMutation;
+use App\DataTransferObjects\ExportParameters;
+use App\Exports\EntriesExport;
 use App\Exports\MonthlyBudgetsExport;
+use App\Exports\UsersMonthlySummaryExport;
 use App\Models\Budget;
 use App\Models\BudgetType;
 use App\Models\BudgetVersion;
@@ -83,3 +86,17 @@ it('reports the renewal of a budget that is archived later that month', function
     'renewal on the first' => [true, '2026-03-31 22:00:00', 0.0, 700.0],
     'renewal during the month' => [false, '2026-04-14 22:00:00', 1000.0, 1700.0],
 ]);
+
+it('exports an entry at midnight on the first in the month and year it starts', function () {
+    Entry::factory()->create(['started_at' => '2025-12-31 23:00:00', 'minutes_spent' => 180]);
+
+    $december = new ExportParameters(2025, 12);
+    $january = new ExportParameters(2026, 1);
+    $year2025 = new ExportParameters(2025, null);
+
+    expect((new EntriesExport($december->start(), $december->end()))->collection())->toBeEmpty()
+        ->and((new EntriesExport($year2025->start(), $year2025->end()))->collection())->toBeEmpty()
+        ->and((new EntriesExport($january->start(), $january->end()))->collection()->sole()->startedAt)->toBe('01-01-2026')
+        ->and((new UsersMonthlySummaryExport($december->start(), $december->end()))->collection())->toBeEmpty()
+        ->and((float) (new UsersMonthlySummaryExport($january->start(), $january->end()))->collection()->sole()->total)->toBe(3.0);
+});

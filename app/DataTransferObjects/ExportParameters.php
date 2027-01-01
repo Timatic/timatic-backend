@@ -22,7 +22,7 @@ readonly class ExportParameters
 
     public function start(): CarbonImmutable
     {
-        return CarbonImmutable::create($this->requireYear(), $this->month ?? 1, 1)
+        return CarbonImmutable::create($this->requireYear(), $this->month ?? 1, 1, timezone: config('timatic.preferred_timezone'))
             ?? throw new InvalidArgumentException('This export has an invalid period.');
     }
 

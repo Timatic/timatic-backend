@@ -27,7 +27,10 @@ class HoursPerUserPerMonth
                 SUM(IF(budget_id IS NULL AND is_internal = 0, minutes_spent, 0))/60 AS paid_per_hour
                 QUERY
             ))
-            ->whereBetween('started_at', [$start, $end])
+            ->whereBetween('started_at', [
+                $start->clone()->setTimezone(config('app.timezone')),
+                $end->clone()->setTimezone(config('app.timezone')),
+            ])
             ->with('budget')
             ->orderBy('user_full_name')
             ->groupBy('user_id', 'user_full_name', 'user_email');
