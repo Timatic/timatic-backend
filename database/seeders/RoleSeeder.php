@@ -34,6 +34,7 @@ class RoleSeeder extends Seeder
             'entries.update_from_previous_month',
             'entries.mark-as-invoiced',
             'budgets.read',
+            'plans.read',
         ]);
     }
 
@@ -45,6 +46,8 @@ class RoleSeeder extends Seeder
             'budgets.create',
             'budgets.update',
             'budgets.read',
+            'plans.read',
+            'plans.update',
         ]);
     }
 
@@ -67,6 +70,7 @@ class RoleSeeder extends Seeder
             'users.read',
             'tracked-domains.read',
             'tracked-domains.create',
+            'plans.read',
         ]);
     }
 
@@ -76,6 +80,8 @@ class RoleSeeder extends Seeder
         $role->syncPermissions([
             'user',
             'overtimes.approve',
+            'plans.read',
+            'plans.update',
         ]);
     }
 }
