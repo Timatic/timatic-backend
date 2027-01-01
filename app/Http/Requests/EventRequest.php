@@ -54,6 +54,7 @@ class EventRequest extends FormRequest
             'data.attributes.ticketType' => [],
             'data.attributes.title' => [],
             'data.attributes.description' => [],
+            'data.attributes.metaData' => ['nullable', 'array'],
             'data.attributes.customerId' => ['string', 'exists:customers,id'],
             'data.attributes.customerExternalId' => ['string'],
             'data.attributes.eventTypeId' => ['required', 'string'],
