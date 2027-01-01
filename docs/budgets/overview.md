@@ -25,7 +25,9 @@ The budget type is the template: it lists the renewal frequencies a budget may h
 - **The hourly rate is derived, never entered**: total price of the active version divided by its initial minutes as hours, so a change of price or hours changes the rate from that version on. Test: `returns hourly rate with budget`.
 - **Archiving ends a budget early.** The archive date closes the last period, whatever the end date says, so credit stops renewing from that day. Tests: `it can archive budgets and set archived at`, `periods should not be created after budget is archived`.
 - **An empty allowed-users list means everyone**, not no one. Test: `stores an entry if the budget has no allowed users`.
-- **The id of a budget type comes from its first title and never changes**, because budgets and ledger mappings refer to it. Budget types are archived, never deleted. Test: `updates a budget type and keeps its id`.
+- **The id of a budget type comes from its first title and never changes**, because budgets and ledger mappings refer to it. Test: `updates a budget type and keeps its id`.
+- **A budget type is archived, never deleted**, because its budgets and their reports keep needing it. Test: `cannot delete a budget type`.
+- **The renewal frequencies, total price and expiry of a budget type are locked once a customer has a budget of that type**, archived budgets included, because these settings decide what a customer pays for, and a change of the expiry also alters what earlier months reported. Budgets of the own organisation do not lock it: nobody pays for those. Whoever needs other settings creates a new type and archives the old one. Tests: `refuses to change the financial settings once a customer has a budget of the type`, `still changes the financial settings when only the own organisation has budgets of the type`.
 
 ## Where in the code
 

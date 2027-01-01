@@ -32,6 +32,7 @@ class BudgetType extends JsonApiResource
             'ticketIsRequired' => $this->ticket_is_required,
             'unusedHoursExpire' => $this->unused_hours_expire,
             'defaultTitle' => $this->default_title,
+            'financialSettingsLocked' => $this->whenHas('customer_budgets_exists'),
         ];
     }
 }

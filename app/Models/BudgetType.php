@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\BudgetTypeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -45,6 +46,15 @@ class BudgetType extends Model
         'unused_hours_expire',
         'default_title',
     ];
+
+    /**
+     * @return HasMany<Budget, $this>
+     */
+    public function customerBudgets(): HasMany
+    {
+        return $this->hasMany(Budget::class)
+            ->whereRelation('customer', 'is_own_organization', false);
+    }
 
     protected function casts(): array
     {

@@ -26,7 +26,7 @@ class BudgetTypeController extends Controller implements HasMiddleware
 
     public function index(): AnonymousResourceCollection
     {
-        return BudgetTypeResource::collection(BudgetType::all());
+        return BudgetTypeResource::collection(BudgetType::query()->withExists('customerBudgets')->get());
     }
 
     public function store(BudgetTypeRequest $request): BudgetTypeResource
@@ -35,13 +35,13 @@ class BudgetTypeController extends Controller implements HasMiddleware
         $budgetType->id = Str::slug($budgetType->title, '_');
         $budgetType->save();
 
-        return new BudgetTypeResource($budgetType->refresh());
+        return new BudgetTypeResource($budgetType->refresh()->loadExists('customerBudgets'));
     }
 
     public function update(BudgetTypeRequest $request, BudgetType $budgetType): BudgetTypeResource
     {
         $budgetType->update($request->validatedAttributes());
 
-        return new BudgetTypeResource($budgetType);
+        return new BudgetTypeResource($budgetType->loadExists('customerBudgets'));
     }
 }

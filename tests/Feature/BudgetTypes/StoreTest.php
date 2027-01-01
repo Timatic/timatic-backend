@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Models\Budget;
 use App\Models\BudgetType;
+use App\Models\Customer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\LoginUser;
 
@@ -54,4 +56,67 @@ it('forbids managing budget types without the permission', function () {
 
     $this->postJson('budget-types', ['type' => 'budgetTypes'])->assertForbidden();
     $this->patchJson('budget-types/prepaid_card', ['type' => 'budgetTypes'])->assertForbidden();
+});
+
+it('refuses to change the financial settings once a customer has a budget of the type', function (string $attribute, mixed $value) {
+    $this->loginUser(permissions: ['budget-types.update']);
+    $budgetType = BudgetType::factory()->create([
+        'id' => 'prepaid_card',
+        'renewal_frequencies' => ['monthly', 'yearly'],
+        'has_total_price' => true,
+    ]);
+    Budget::factory()->for($budgetType)->create(['archived_at' => now()]);
+
+    $this->patchJson('budget-types/prepaid_card', [
+        'type' => 'budgetTypes',
+        'attributes' => [$attribute => $value],
+    ])->assertUnprocessable();
+})->with([
+    ['renewalFrequencies', ['monthly']],
+    ['hasTotalPrice', false],
+    ['unusedHoursExpire', true],
+]);
+
+it('still changes the other settings once a customer has a budget of the type', function () {
+    $this->loginUser(permissions: ['budget-types.update']);
+    $budgetType = BudgetType::factory()->create([
+        'id' => 'prepaid_card',
+        'renewal_frequencies' => ['monthly', 'yearly'],
+        'has_total_price' => true,
+    ]);
+    Budget::factory()->for($budgetType)->create();
+
+    $this->patchJson('budget-types/prepaid_card', [
+        'type' => 'budgetTypes',
+        'attributes' => [
+            'title' => 'Strippenkaart',
+            'isArchived' => true,
+            'renewalFrequencies' => ['yearly', 'monthly'],
+            'hasTotalPrice' => true,
+            'unusedHoursExpire' => false,
+        ],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.attributes.title', 'Strippenkaart')
+        ->assertJsonPath('data.attributes.isArchived', true)
+        ->assertJsonPath('data.attributes.financialSettingsLocked', true);
+});
+
+it('still changes the financial settings when only the own organisation has budgets of the type', function () {
+    $this->loginUser(permissions: ['budget-types.update']);
+    $budgetType = BudgetType::factory()->create(['id' => 'leave_hours', 'renewal_frequencies' => ['monthly']]);
+    Budget::factory()->for($budgetType)->for(Customer::factory()->create(['is_own_organization' => true]))->create();
+
+    $this->patchJson('budget-types/leave_hours', [
+        'type' => 'budgetTypes',
+        'attributes' => ['unusedHoursExpire' => true],
+    ])->assertSuccessful()
+        ->assertJsonPath('data.attributes.unusedHoursExpire', true)
+        ->assertJsonPath('data.attributes.financialSettingsLocked', false);
+});
+
+it('cannot delete a budget type', function () {
+    $this->loginUser(permissions: ['budget-types.update']);
+    BudgetType::factory()->create(['id' => 'prepaid_card']);
+
+    $this->deleteJson('budget-types/prepaid_card')->assertMethodNotAllowed();
 });
