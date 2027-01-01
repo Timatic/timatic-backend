@@ -4,7 +4,6 @@ use App\Events\EntrySaved;
 use App\Events\MinutesSpentSetOnEntry;
 use App\Mail\BudgetUsageWarning;
 use App\Models\Budget;
-use App\Models\BudgetType;
 use App\Models\BudgetVersion;
 use App\Models\Customer;
 use App\Models\Entry;
@@ -68,23 +67,9 @@ test('mail for budget usage of one time budget is sent on 100 procent used', fun
 });
 
 test('mail for budget usage of recurring budget is sent on 100 procent used', function () {
-    BudgetType::query()->update(['unused_hours_expire' => true]);
     $budget = createBudget(initialMinutes: 100, properties: ['renewal_frequency' => 'monthly']);
     triggerWarning(budget: $budget, minutesUsed: 100);
 
-    Mail::assertSent(BudgetUsageWarning::class);
-});
-
-test('hours carried over from earlier periods postpone the warning of a recurring budget', function () {
-    $budget = createBudget(initialMinutes: 100, properties: [
-        'budget_type_id' => 'support',
-        'renewal_frequency' => 'monthly',
-    ]);
-
-    triggerWarning(budget: $budget, minutesUsed: 110);
-    Mail::assertNothingSent();
-
-    triggerWarning(budget: $budget, minutesUsed: 90);
     Mail::assertSent(BudgetUsageWarning::class);
 });
 
@@ -96,7 +81,7 @@ test('mail for budget usage of one time budget is sent on 110 procent used', fun
 });
 
 test('mail is sent to account manager and supervisor mail addresses', function () {
-    $budget = createBudget(initialMinutes: 100, properties: ['renewal_frequency' => null]);
+    $budget = createBudget(initialMinutes: 100);
     triggerWarning(budget: $budget, minutesUsed: 110);
 
     Mail::assertSent(BudgetUsageWarning::class, function (BudgetUsageWarning $mail) use ($budget) {
@@ -111,7 +96,6 @@ test('mail is sent to default mail address for unknown account manager', functio
     $budget = createBudget(initialMinutes: 100, properties: [
         'customer_id' => $customer->id,
         'supervisor_user_id' => null,
-        'renewal_frequency' => null,
     ]);
     triggerWarning(budget: $budget, minutesUsed: 110);
 

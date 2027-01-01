@@ -31,13 +31,16 @@ class BudgetUsageWarning implements ShouldQueue
         $remainingMinutes = $period->getRemainingMinutes(true);
         $balanceBefore = $remainingMinutes + $entry->minutes_spent;
 
-        $fullMinutes = $period->getFullMinutes();
-        if ($fullMinutes === 0) {
+        $spendMinutes = $period->getSpentMinutes();
+        $spendMinutesBefore = $period->getSpentMinutes() - $entry->minutes_spent;
+
+        $activeBudget = $budget->activeVersion($entry->started_at);
+        if ($activeBudget->initial_minutes == 0) {
             return;
         }
 
-        $percentageUsedNow = ($fullMinutes - $remainingMinutes) / $fullMinutes * 100;
-        $percentageUsedPreviously = ($fullMinutes - $balanceBefore) / $fullMinutes * 100;
+        $percentageUsedNow = $spendMinutes / $activeBudget->initial_minutes * 100;
+        $percentageUsedPreviously = $spendMinutesBefore / $activeBudget->initial_minutes * 100;
 
         if ($budget->renewal_frequency !== null) {
             $notifyThresholds = [100];

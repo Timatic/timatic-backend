@@ -238,7 +238,7 @@ class Budget extends Model
         return $periods;
     }
 
-    public function carriesOverUnusedHours(): bool
+    public function hasRunningBalance(): bool
     {
         return $this->renewal_frequency !== null && ! $this->budgetType->unused_hours_expire;
     }

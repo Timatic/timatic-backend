@@ -45,7 +45,7 @@ it('counts usage before and after a renewal once and pays an overrun from the re
         ->and($mutation->endBalance->toFloat())->toBe(500.0);
 });
 
-it('values the carried hours at the new rate from the renewal on', function () {
+it('values the hours in the balance at the new rate from the renewal on', function () {
     Budget::factory()
         ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'total_price' => 1000, 'effective_from' => '2026-05-15', 'effective_to' => '2026-06-14 21:59:59']))
         ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'total_price' => 1250, 'effective_from' => '2026-06-14 22:00:00']))

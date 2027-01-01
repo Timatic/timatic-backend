@@ -46,8 +46,8 @@ class BudgetUsageService
 
             $budgetMutation->startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit();
 
-            if ($budget->carriesOverUnusedHours()) {
-                $this->parseCarriedBalance($budgetMutation, $budget, $startPeriod, $startOfMonth, $endOfMonth);
+            if ($budget->hasRunningBalance()) {
+                $this->parseRunningBalance($budgetMutation, $budget, $startPeriod, $startOfMonth, $endOfMonth);
                 $budgetMutations->push($budgetMutation);
 
                 continue;
@@ -79,23 +79,24 @@ class BudgetUsageService
         return $budgetMutations;
     }
 
-    private function parseCarriedBalance(BudgetMutation $budgetMutation, Budget $budget, Period $startPeriod, Carbon $startOfMonth, Carbon $endOfMonth): void
+    private function parseRunningBalance(BudgetMutation $budgetMutation, Budget $budget, Period $startPeriod, Carbon $startOfMonth, Carbon $endOfMonth): void
     {
         $endPeriod = $budget->periods()->last(fn (Period $period): bool => $period->getStartDate()->lessThanOrEqualTo($endOfMonth)) ?? $startPeriod;
         $periodAtEndOfMonth = $endPeriod->travelTo($endOfMonth);
 
-        $startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit(true);
-        $endBalance = $periodAtEndOfMonth->getRemainingCredit(true);
+        $startBalance = $startPeriod->travelTo($startOfMonth)->getBalanceCredit();
+        $endBalance = $periodAtEndOfMonth->getBalanceCredit();
 
         if ($startPeriod->getId() !== $endPeriod->getId()) {
             $renewalDate = $endPeriod->getStartDate();
-            $budgetMutation->renewedCredit = $endPeriod->travelTo($renewalDate)->getRemainingCredit(true)
-                ->minus($startPeriod->travelTo($renewalDate)->getRemainingCredit(true));
+            $budgetMutation->renewedCredit = $endPeriod->travelTo($renewalDate)->getBalanceCredit()
+                ->minus($startPeriod->travelTo($renewalDate)->getBalanceCredit());
         }
 
         $usedAmount = $startBalance->plus($budgetMutation->renewedCredit)->minus($endBalance);
 
-        $budgetMutation->endBalance = $periodAtEndOfMonth->getRemainingCredit();
+        $budgetMutation->startBalance = $startBalance->isNegative() ? BigDecimal::of(0) : $startBalance;
+        $budgetMutation->endBalance = $endBalance->isNegative() ? BigDecimal::of(0) : $endBalance;
         $budgetMutation->usedCredit = $budgetMutation->startBalance
             ->plus($budgetMutation->renewedCredit)
             ->minus($budgetMutation->endBalance);

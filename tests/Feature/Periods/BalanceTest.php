@@ -14,7 +14,7 @@ uses(LoginUser::class);
 
 uses(RefreshDatabase::class);
 
-it('carries hours left and hours over on to the next period unless they expire', function () {
+it('keeps a running balance over the periods of a budget unless unused hours expire', function () {
     Carbon::setTestNow('2026-03-10 12:00:00');
     $this->loginUser(permissions: ['budgets.read']);
 
@@ -32,14 +32,14 @@ it('carries hours left and hours over on to the next period unless they expire',
 
     $periods = $this->getJson("budgets/{$budget->id}/periods")->assertSuccessful()->collect('data')->take(3);
 
-    expect($periods->pluck('attributes.carriedMinutes')->all())->toBe([0, 100, -200])
+    expect($periods->pluck('attributes.balanceMinutes')->all())->toBe([100, -200, 400])
         ->and($periods->pluck('attributes.spentMinutes')->all())->toBe([500, 900, 0])
-        ->and($periods->pluck('attributes.remainingMinutes')->all())->toBe([100, -200, 400]);
+        ->and($periods->pluck('attributes.remainingMinutes')->all())->toBe([100, -300, 600]);
 
     BudgetType::query()->whereKey('support')->update(['unused_hours_expire' => true]);
 
     $periods = $this->getJson("budgets/{$budget->id}/periods")->assertSuccessful()->collect('data')->take(3);
 
-    expect($periods->pluck('attributes.carriedMinutes')->all())->toBe([0, 0, 0])
+    expect($periods->pluck('attributes.balanceMinutes')->all())->toBe([100, -300, 600])
         ->and($periods->pluck('attributes.remainingMinutes')->all())->toBe([100, -300, 600]);
 });

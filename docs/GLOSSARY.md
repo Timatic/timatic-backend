@@ -10,7 +10,7 @@ One definition per term. Pages in `docs/` use these words and nothing else for t
 - **Renewal frequency**: `monthly`, `yearly` or none. With a frequency the hours renew every period; without one the budget is a single pot for its whole duration (a **one-time budget**).
 - **Budget version**: the mutable part of a budget (title, description, total price, initial minutes) valid from an effective-from date until an effective-to date. The version in effect at a moment is the **active version** for that moment.
 - **Period**: one renewal window of a budget, computed on demand from the budget's start, end, renewal frequency and archive date. Never stored. A one-time budget has exactly one period.
-- **Carried over**: the balance of all earlier periods of a renewing budget, added to the next period; negative when hours were over. Absent when the budget type lets unused hours expire.
+- **Running balance**: the hours of all periods of a renewing budget up to and including a period, minus the hours booked in them; negative when more was booked. Absent when the budget type lets unused hours expire.
 - **Credit**: the money value of remaining hours in a period: remaining minutes, as hours, times the hourly rate of the active version.
 - **Mutation**: the per-budget, per-month summary of credit movement: start balance, used credit, used out of budget, expired credit, renewed credit, end balance.
 - **Supervisor**: the user responsible for a budget on Timatic's side. Receives budget mail alongside the account manager.

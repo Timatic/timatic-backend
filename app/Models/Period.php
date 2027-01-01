@@ -110,7 +110,7 @@ class Period
 
     public function getRemainingMinutes(bool $allowNegative = false): int
     {
-        $minutes = $this->getInitialMinutes() + $this->getCarriedMinutes() - $this->getSpentMinutes();
+        $minutes = $this->activeVersion->initial_minutes - $this->getSpentMinutes();
         if ($allowNegative == false && $minutes < 0) {
             return 0;
         } else {
@@ -118,22 +118,17 @@ class Period
         }
     }
 
-    public function getCarriedMinutes(): int
+    public function getBalanceMinutes(): int
     {
-        if (! $this->budget->carriesOverUnusedHours()) {
-            return 0;
+        if (! $this->budget->hasRunningBalance()) {
+            return $this->getRemainingMinutes(true);
         }
 
         $initialMinutesBefore = $this->budget->periods()
             ->filter(fn (Period $period): bool => $period->getStartDate()->isBefore($this->startDate))
             ->sum(fn (Period $period): int => $period->getInitialMinutes());
 
-        return $initialMinutesBefore - $this->getSpentMinutesBefore();
-    }
-
-    public function getFullMinutes(): int
-    {
-        return $this->getInitialMinutes() + max(0, $this->getCarriedMinutes());
+        return $initialMinutesBefore - $this->getSpentMinutesBefore() + $this->getRemainingMinutes(true);
     }
 
     public function getRemainingHours(bool $allowNegative = false): BigDecimal
@@ -155,7 +150,7 @@ class Period
             ->where('is_internal', '=', 0)
             ->whereNull('deleted_at');
 
-        if (! $this->isFirstPeriod && ! $this->budget->carriesOverUnusedHours()) {
+        if (! $this->isFirstPeriod && ! $this->budget->hasRunningBalance()) {
             $query->where('started_at', '>=', $this->startDate);
         }
         if (! $this->isLastPeriod) {
@@ -195,6 +190,14 @@ class Period
     public function getRemainingCredit(bool $allowNegative = false): BigDecimal
     {
         return $this->getRemainingHours($allowNegative)
+            ->multipliedBy($this->budget->getHourlyRateBigDecimal($this->startDate))
+            ->toScale(2, RoundingMode::HalfUp);
+    }
+
+    public function getBalanceCredit(): BigDecimal
+    {
+        return BigDecimal::of($this->getBalanceMinutes())
+            ->dividedBy(60, 4, RoundingMode::HalfUp)
             ->multipliedBy($this->budget->getHourlyRateBigDecimal($this->startDate))
             ->toScale(2, RoundingMode::HalfUp);
     }
