@@ -29,6 +29,8 @@ class PermissionSeeder extends Seeder
         'overtimes.approve',
         'budgets.read',
         'budget-types.read',
+        'budget-types.create',
+        'budget-types.update',
         'customers.read',
         'customers.create',
         'customers.update',

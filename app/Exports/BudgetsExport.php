@@ -62,7 +62,7 @@ class BudgetsExport implements ExportInterface
                         startDate: $budget->started_at->format('d-m-Y'),
                         expirationDate: $budget->ended_at->format('d-m-Y'),
                         totalHours: $this->formatDuration($period->getInitialMinutes()),
-                        hoursRemaining: $this->formatDuration($period->getRemainingMinutes(true)),
+                        hoursRemaining: $this->formatDuration($period->getBalanceMinutes()),
                         accountManagerName: $accountManagerName ?? '',
                         changeId: $budget->activeVersion()->change_id,
                     );

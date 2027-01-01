@@ -98,7 +98,7 @@ Route::middleware([
 
     Route::apiResource('events', EventController::class)->only('index', 'store');
 
-    Route::apiResource('budget-types', BudgetTypeController::class)->only('index');
+    Route::apiResource('budget-types', BudgetTypeController::class)->only('index', 'store', 'update');
 
     Route::apiResource('customers', CustomerController::class);
     Route::post('customers/{customer}/share-link', [CustomerShareLinkController::class, 'store'])

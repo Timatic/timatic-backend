@@ -18,6 +18,8 @@ class Period
 
     protected int $spentMinutes;
 
+    protected int $spentMinutesBefore;
+
     protected int $ticketCount;
 
     protected ?Carbon $timeTravelDate;
@@ -116,6 +118,19 @@ class Period
         }
     }
 
+    public function getBalanceMinutes(): int
+    {
+        if (! $this->budget->hasRunningBalance()) {
+            return $this->getRemainingMinutes(true);
+        }
+
+        $initialMinutesBefore = $this->budget->periods()
+            ->filter(fn (Period $period): bool => $period->getStartDate()->isBefore($this->startDate))
+            ->sum(fn (Period $period): int => $period->getInitialMinutes());
+
+        return $initialMinutesBefore - $this->getSpentMinutesBefore() + $this->getRemainingMinutes(true);
+    }
+
     public function getRemainingHours(bool $allowNegative = false): BigDecimal
     {
         return BigDecimal::of($this->getRemainingMinutes($allowNegative))
@@ -125,12 +140,17 @@ class Period
     protected function setAggregates(): void
     {
         $query = DB::table('entries')
-            ->selectRaw('count(distinct ticket_number) as ticket_count, sum(minutes_spent) as minutes_spent')
+            ->selectRaw(
+                'count(distinct case when started_at >= ? then ticket_number end) as ticket_count,
+                sum(case when started_at >= ? then minutes_spent else 0 end) as minutes_spent,
+                sum(case when started_at < ? then minutes_spent else 0 end) as minutes_spent_before',
+                array_fill(0, 3, $this->isFirstPeriod ? '1000-01-01' : $this->startDate->clone()->utc()),
+            )
             ->where('budget_id', '=', $this->budget->id)
             ->where('is_internal', '=', 0)
             ->whereNull('deleted_at');
 
-        if (! $this->isFirstPeriod) {
+        if (! $this->isFirstPeriod && ! $this->budget->hasRunningBalance()) {
             $query->where('started_at', '>=', $this->startDate->clone()->utc());
         }
         if (! $this->isLastPeriod) {
@@ -144,7 +164,8 @@ class Period
         /** @var stdClass $results */
         $results = $query->first();
 
-        $this->spentMinutes = $results->minutes_spent ?? 0;
+        $this->spentMinutes = (int) $results->minutes_spent;
+        $this->spentMinutesBefore = (int) $results->minutes_spent_before;
         $this->ticketCount = $results->ticket_count ?? 0;
     }
 
@@ -169,6 +190,14 @@ class Period
     public function getRemainingCredit(bool $allowNegative = false): BigDecimal
     {
         return $this->getRemainingHours($allowNegative)
+            ->multipliedBy($this->budget->getHourlyRateBigDecimal($this->startDate))
+            ->toScale(2, RoundingMode::HalfUp);
+    }
+
+    public function getBalanceCredit(): BigDecimal
+    {
+        return BigDecimal::of($this->getBalanceMinutes())
+            ->dividedBy(60, 4, RoundingMode::HalfUp)
             ->multipliedBy($this->budget->getHourlyRateBigDecimal($this->startDate))
             ->toScale(2, RoundingMode::HalfUp);
     }
@@ -198,5 +227,14 @@ class Period
         $this->isLastPeriod = $isLastPeriod;
 
         return $this;
+    }
+
+    private function getSpentMinutesBefore(): int
+    {
+        if (! isset($this->spentMinutesBefore)) {
+            $this->setAggregates();
+        }
+
+        return $this->spentMinutesBefore;
     }
 }

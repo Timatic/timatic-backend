@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Budgets;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BudgetTypeRequest;
 use App\Http\Resources\BudgetType as BudgetTypeResource;
 use App\Models\BudgetType;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Str;
 
 class BudgetTypeController extends Controller implements HasMiddleware
 {
@@ -24,6 +26,22 @@ class BudgetTypeController extends Controller implements HasMiddleware
 
     public function index(): AnonymousResourceCollection
     {
-        return BudgetTypeResource::collection(BudgetType::all());
+        return BudgetTypeResource::collection(BudgetType::query()->withExists('customerBudgets')->get());
+    }
+
+    public function store(BudgetTypeRequest $request): BudgetTypeResource
+    {
+        $budgetType = new BudgetType($request->validatedAttributes());
+        $budgetType->id = Str::slug($budgetType->title, '_');
+        $budgetType->save();
+
+        return new BudgetTypeResource($budgetType->refresh()->loadExists('customerBudgets'));
+    }
+
+    public function update(BudgetTypeRequest $request, BudgetType $budgetType): BudgetTypeResource
+    {
+        $budgetType->update($request->validatedAttributes());
+
+        return new BudgetTypeResource($budgetType->loadExists('customerBudgets'));
     }
 }

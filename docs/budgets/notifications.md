@@ -10,6 +10,7 @@ The account manager of the customer and the supervisor of the budget must hear a
 
 - **One-time budgets warn at 70, 90 and 100 percent; renewing budgets only at 100.** Renewing hours come back next period, so an early warning would only be noise. Tests: `mail for budget usage of one time budget is sent on 70 procent used`, `mail for budget usage of recurring budget is not sent on 70 procent used`, `mail for budget usage of recurring budget is sent on 100 procent used`.
 - **The monthly overview flags a budget above 80 percent (one-time) or above 100 percent (renewing).** These differ from the warning thresholds on purpose: the overview is a heads-up, the warning an alarm. Test: `send email`.
+- **Percentages look at the period alone, not at the running balance.** Hours left in earlier months do not postpone a warning: an account manager wants to hear about a month that runs over. Test: `mail for budget usage of recurring budget is sent on 100 procent used`.
 - **Editing a budget never sends a warning, on purpose.** Lowering a version's hours can push a period over a threshold, but only an entry triggers the mail. A threshold crossed by the edit itself is not reported afterwards either.
 
 ## Where in the code

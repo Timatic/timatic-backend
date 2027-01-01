@@ -33,12 +33,12 @@ class BudgetTypePolicy
 
     public function create(Authorizable $user): bool
     {
-        return false;
+        return $user->can('budget-types.create');
     }
 
     public function update(Authorizable $user, BudgetType $budgetType): bool
     {
-        return false;
+        return $user->can('budget-types.update');
     }
 
     public function delete(Authorizable $user, BudgetType $budgetType): bool

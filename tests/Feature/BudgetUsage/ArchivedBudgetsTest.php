@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\BudgetMutation;
 use App\Models\Budget;
+use App\Models\BudgetType;
 use App\Models\BudgetVersion;
 use App\Services\BudgetUsageService;
 use Carbon\Carbon;
@@ -28,6 +29,7 @@ test('budget usage service should ignore archived budgets', function () {
 });
 
 test('budget usage service has expire credit for archived budgets', function () {
+    BudgetType::query()->update(['unused_hours_expire' => true]);
     Event::fake();
 
     createArchivedBudget(start: Carbon::now()->subMonths(2)->setDay(1), end: Carbon::now()->addMonth()->setDay(1), archivedAt: Carbon::now()->setDay(3));
@@ -44,6 +46,7 @@ test('budget usage service has expire credit for archived budgets', function () 
 });
 
 test('budget usage service has expire credit for budgets with ended at', function () {
+    BudgetType::query()->update(['unused_hours_expire' => true]);
     Event::fake();
 
     createArchivedBudget(start: Carbon::now()->setDay(1)->subMonths(2), end: Carbon::now());
