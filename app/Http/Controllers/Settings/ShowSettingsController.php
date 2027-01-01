@@ -17,6 +17,7 @@ class ShowSettingsController extends Controller
             defaultHourlyRate: is_numeric($defaultHourlyRate) ? (float) $defaultHourlyRate : null,
             descriptionIsOptionalWithTicket: config()->boolean('timatic.description_is_optional_with_ticket'),
             entriesLockedAfterDays: config()->integer('timatic.entries_locked_after_days'),
+            hasCapacityPlanning: config()->boolean('timatic.feature.capacity_planning'),
             registered: $registry->resolve(),
         ));
     }
