@@ -82,18 +82,20 @@ class BudgetUsageService
     private function parseCarriedBalance(BudgetMutation $budgetMutation, Budget $budget, Period $startPeriod, Carbon $startOfMonth, Carbon $endOfMonth): void
     {
         $endPeriod = $budget->getPeriodAt($endOfMonth) ?? $startPeriod;
+        $periodAtEndOfMonth = $endPeriod->travelTo($endOfMonth);
 
         $startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit(true);
-        $endBalance = $endPeriod->travelTo($endOfMonth)->getRemainingCredit(true);
+        $endBalance = $periodAtEndOfMonth->getRemainingCredit(true);
 
         if ($startPeriod->getId() !== $endPeriod->getId()) {
-            $budgetMutation->renewedCredit = $endPeriod->travelTo($endPeriod->getStartDate())->getRemainingCredit(true)
-                ->minus($startPeriod->travelTo($endPeriod->getStartDate())->getRemainingCredit(true));
+            $renewalDate = $endPeriod->getStartDate();
+            $budgetMutation->renewedCredit = $endPeriod->travelTo($renewalDate)->getRemainingCredit(true)
+                ->minus($startPeriod->travelTo($renewalDate)->getRemainingCredit(true));
         }
 
         $usedAmount = $startBalance->plus($budgetMutation->renewedCredit)->minus($endBalance);
 
-        $budgetMutation->endBalance = $endPeriod->travelTo($endOfMonth)->getRemainingCredit();
+        $budgetMutation->endBalance = $periodAtEndOfMonth->getRemainingCredit();
         $budgetMutation->usedCredit = $budgetMutation->startBalance
             ->plus($budgetMutation->renewedCredit)
             ->minus($budgetMutation->endBalance);

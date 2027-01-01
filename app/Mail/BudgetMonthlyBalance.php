@@ -44,8 +44,9 @@ class BudgetMonthlyBalance extends Mailable
 
                         if ($period) {
                             $remainingMinutes = $period->getRemainingMinutes(true);
-                            if ($period->getFullMinutes() > 0) {
-                                $usedPercentage = 100 - floor($remainingMinutes / $period->getFullMinutes() * 100);
+                            $fullMinutes = $period->getFullMinutes();
+                            if ($fullMinutes > 0) {
+                                $usedPercentage = 100 - floor($remainingMinutes / $fullMinutes * 100);
                             }
                         }
 

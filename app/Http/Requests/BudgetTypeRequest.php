@@ -28,7 +28,7 @@ class BudgetTypeRequest extends FormRequest
     {
         return $this->addPatchOptionalValidation([
             'data.type' => ['required', 'in:budgetTypes'],
-            'data.attributes.title' => ['required', 'string', 'max:255', $this->givesUnusedId()],
+            'data.attributes.title' => ['bail', 'required', 'string', 'max:255', $this->givesUnusedId()],
             'data.attributes.isArchived' => ['boolean'],
             'data.attributes.renewalFrequencies' => ['present', 'array'],
             'data.attributes.renewalFrequencies.*' => ['distinct', 'in:monthly,yearly'],

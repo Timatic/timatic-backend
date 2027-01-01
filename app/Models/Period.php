@@ -183,15 +183,6 @@ class Period
         return $this->spentMinutes;
     }
 
-    public function getSpentMinutesBefore(): int
-    {
-        if (! isset($this->spentMinutesBefore)) {
-            $this->setAggregates();
-        }
-
-        return $this->spentMinutesBefore;
-    }
-
     public function getTicketCount(): int
     {
         if (! isset($this->ticketCount)) {
@@ -233,5 +224,14 @@ class Period
         $this->isLastPeriod = $isLastPeriod;
 
         return $this;
+    }
+
+    private function getSpentMinutesBefore(): int
+    {
+        if (! isset($this->spentMinutesBefore)) {
+            $this->setAggregates();
+        }
+
+        return $this->spentMinutesBefore;
     }
 }
