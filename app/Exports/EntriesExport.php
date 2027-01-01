@@ -85,7 +85,7 @@ class EntriesExport implements ExportInterface
             $hourlyRate = BigDecimal::of($entry->hourly_rate ?? 0);
 
             if ($entry->invoiced_at) {
-                $row->invoicedAt = $entry->invoiced_at->format('d-m-Y');
+                $row->invoicedAt = $entry->invoiced_at->clone()->setTimezone(config('timatic.preferred_timezone'))->format('d-m-Y');
             }
 
             if ($entry->is_internal) {

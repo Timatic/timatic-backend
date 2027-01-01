@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\DataTransferObjects\BudgetMutation;
 use App\DataTransferObjects\ExportParameters;
+use App\Exports\BudgetsExport;
 use App\Exports\EntriesExport;
 use App\Exports\MonthlyBudgetsExport;
 use App\Exports\UsersMonthlySummaryExport;
@@ -15,6 +16,7 @@ use App\Services\BudgetUsageService;
 use Brick\Math\BigDecimal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use OpenSpout\Reader\XLSX\Reader;
 
 uses(RefreshDatabase::class);
 
@@ -99,4 +101,28 @@ it('exports an entry at midnight on the first in the month and year it starts', 
         ->and((new EntriesExport($january->start(), $january->end()))->collection()->sole()->startedAt)->toBe('01-01-2026')
         ->and((new UsersMonthlySummaryExport($december->start(), $december->end()))->collection())->toBeEmpty()
         ->and((float) (new UsersMonthlySummaryExport($january->start(), $january->end()))->collection()->sole()->total)->toBe(3.0);
+});
+
+it('shows the dates of budgets and invoiced entries in the preferred timezone', function () {
+    $budget = Budget::factory()
+        ->has(BudgetVersion::factory()->state(['effective_from' => '2026-03-31 22:00:00']))
+        ->create([
+            'started_at' => '2026-03-31 22:00:00',
+            'ended_at' => '2026-12-31 23:00:00',
+        ]);
+    Entry::factory()->for($budget)->create(['started_at' => '2026-04-10 10:00:00', 'invoiced_at' => '2026-04-30 22:30:00']);
+
+    $monthlyExport = new MonthlyBudgetsExport(2026, 6, resolve(BudgetUsageService::class));
+    $filePath = tempnam(sys_get_temp_dir(), 'budgets').'.xlsx';
+    (new BudgetsExport)->export($filePath);
+    $reader = new Reader;
+    $reader->open($filePath);
+    $reader->getSheetIterator()->rewind();
+    $rows = iterator_to_array($reader->getSheetIterator()->current()->getRowIterator(), false);
+    $reader->close();
+    $april = new ExportParameters(2026, 4);
+
+    expect(array_slice($monthlyExport->map($monthlyExport->collection()->sole()), 6, 2))->toBe(['01-04-2026', '01-01-2027'])
+        ->and(array_slice($rows[1]->toArray(), 6, 2))->toBe(['01-04-2026', '01-01-2027'])
+        ->and((new EntriesExport($april->start(), $april->end()))->collection()->sole()->invoicedAt)->toBe('01-05-2026');
 });
