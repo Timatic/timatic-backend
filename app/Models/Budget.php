@@ -238,6 +238,11 @@ class Budget extends Model
         return $periods;
     }
 
+    public function carriesOverUnusedHours(): bool
+    {
+        return $this->renewal_frequency !== null && ! $this->budgetType->unused_hours_expire;
+    }
+
     public function getPeriodAt(?Carbon $date): ?Period
     {
         if (is_null($date)) {

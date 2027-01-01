@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\BudgetMutation;
 use App\Models\Budget;
+use App\Models\BudgetType;
 use App\Models\BudgetVersion;
 use App\Models\Entry;
 use App\Services\BudgetUsageService;
@@ -45,6 +46,7 @@ test('budget that renews during the month has renewed credit', function () {
 });
 
 test('correct values are used from start and end periods from budget that renews during the month', function () {
+    BudgetType::query()->update(['unused_hours_expire' => true]);
     config(['timatic.feature.align_periods_to_month_start' => false]);
 
     Budget::query()->delete();

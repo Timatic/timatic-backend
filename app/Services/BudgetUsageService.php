@@ -46,6 +46,13 @@ class BudgetUsageService
 
             $budgetMutation->startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit();
 
+            if ($budget->carriesOverUnusedHours()) {
+                $this->parseCarriedBalance($budgetMutation, $budget, $startPeriod, $startOfMonth, $endOfMonth);
+                $budgetMutations->push($budgetMutation);
+
+                continue;
+            }
+
             $this->parsePeriod($budgetMutation, $budget, $startPeriod, $startOfMonth, $endOfMonth);
 
             if (! $budget->renewal_frequency) {
@@ -70,6 +77,27 @@ class BudgetUsageService
         }
 
         return $budgetMutations;
+    }
+
+    private function parseCarriedBalance(BudgetMutation $budgetMutation, Budget $budget, Period $startPeriod, Carbon $startOfMonth, Carbon $endOfMonth): void
+    {
+        $endPeriod = $budget->getPeriodAt($endOfMonth) ?? $startPeriod;
+
+        $startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit(true);
+        $endBalance = $endPeriod->travelTo($endOfMonth)->getRemainingCredit(true);
+
+        if ($startPeriod->getId() !== $endPeriod->getId()) {
+            $budgetMutation->renewedCredit = $endPeriod->travelTo($endPeriod->getStartDate())->getRemainingCredit(true)
+                ->minus($startPeriod->travelTo($endPeriod->getStartDate())->getRemainingCredit(true));
+        }
+
+        $usedAmount = $startBalance->plus($budgetMutation->renewedCredit)->minus($endBalance);
+
+        $budgetMutation->endBalance = $endPeriod->travelTo($endOfMonth)->getRemainingCredit();
+        $budgetMutation->usedCredit = $budgetMutation->startBalance
+            ->plus($budgetMutation->renewedCredit)
+            ->minus($budgetMutation->endBalance);
+        $budgetMutation->usedOutOfBudget = $usedAmount->minus($budgetMutation->usedCredit);
     }
 
     private function parsePeriod(BudgetMutation $budgetMutation, Budget $budget, Period $period, Carbon $startOfMonth, Carbon $endOfMonth): void

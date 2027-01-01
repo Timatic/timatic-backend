@@ -163,6 +163,7 @@ it('hides period prices from a share token while users keep seeing them', functi
             'startDate' => '2026-01-10T00:00:00.000000Z',
             'endDate' => '2026-06-30T00:00:00.000000Z',
             'initialMinutes' => 600,
+            'carriedMinutes' => 0,
             'remainingMinutes' => 600,
             'spentMinutes' => 0,
             'ticketCount' => 0,

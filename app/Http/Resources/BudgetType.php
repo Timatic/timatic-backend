@@ -30,6 +30,7 @@ class BudgetType extends JsonApiResource
             'hasContractId' => $this->has_contract_id,
             'hasTotalPrice' => $this->has_total_price,
             'ticketIsRequired' => $this->ticket_is_required,
+            'unusedHoursExpire' => $this->unused_hours_expire,
             'defaultTitle' => $this->default_title,
         ];
     }

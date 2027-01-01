@@ -18,6 +18,8 @@ class Period
 
     protected int $spentMinutes;
 
+    protected int $spentMinutesBefore;
+
     protected int $ticketCount;
 
     protected ?Carbon $timeTravelDate;
@@ -108,12 +110,30 @@ class Period
 
     public function getRemainingMinutes(bool $allowNegative = false): int
     {
-        $minutes = $this->activeVersion->initial_minutes - $this->getSpentMinutes();
+        $minutes = $this->getInitialMinutes() + $this->getCarriedMinutes() - $this->getSpentMinutes();
         if ($allowNegative == false && $minutes < 0) {
             return 0;
         } else {
             return $minutes;
         }
+    }
+
+    public function getCarriedMinutes(): int
+    {
+        if (! $this->budget->carriesOverUnusedHours()) {
+            return 0;
+        }
+
+        $initialMinutesBefore = $this->budget->periods()
+            ->filter(fn (Period $period): bool => $period->getStartDate()->isBefore($this->startDate))
+            ->sum(fn (Period $period): int => $period->getInitialMinutes());
+
+        return $initialMinutesBefore - $this->getSpentMinutesBefore();
+    }
+
+    public function getFullMinutes(): int
+    {
+        return $this->getInitialMinutes() + max(0, $this->getCarriedMinutes());
     }
 
     public function getRemainingHours(bool $allowNegative = false): BigDecimal
@@ -125,12 +145,17 @@ class Period
     protected function setAggregates(): void
     {
         $query = DB::table('entries')
-            ->selectRaw('count(distinct ticket_number) as ticket_count, sum(minutes_spent) as minutes_spent')
+            ->selectRaw(
+                'count(distinct case when started_at >= ? then ticket_number end) as ticket_count,
+                sum(case when started_at >= ? then minutes_spent else 0 end) as minutes_spent,
+                sum(case when started_at < ? then minutes_spent else 0 end) as minutes_spent_before',
+                array_fill(0, 3, $this->isFirstPeriod ? '1000-01-01' : $this->startDate),
+            )
             ->where('budget_id', '=', $this->budget->id)
             ->where('is_internal', '=', 0)
             ->whereNull('deleted_at');
 
-        if (! $this->isFirstPeriod) {
+        if (! $this->isFirstPeriod && ! $this->budget->carriesOverUnusedHours()) {
             $query->where('started_at', '>=', $this->startDate);
         }
         if (! $this->isLastPeriod) {
@@ -144,7 +169,8 @@ class Period
         /** @var stdClass $results */
         $results = $query->first();
 
-        $this->spentMinutes = $results->minutes_spent ?? 0;
+        $this->spentMinutes = (int) $results->minutes_spent;
+        $this->spentMinutesBefore = (int) $results->minutes_spent_before;
         $this->ticketCount = $results->ticket_count ?? 0;
     }
 
@@ -155,6 +181,15 @@ class Period
         }
 
         return $this->spentMinutes;
+    }
+
+    public function getSpentMinutesBefore(): int
+    {
+        if (! isset($this->spentMinutesBefore)) {
+            $this->setAggregates();
+        }
+
+        return $this->spentMinutesBefore;
     }
 
     public function getTicketCount(): int
