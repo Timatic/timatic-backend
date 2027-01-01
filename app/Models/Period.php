@@ -222,6 +222,11 @@ class Period
         return $this;
     }
 
+    public function isLastPeriod(): bool
+    {
+        return $this->isLastPeriod;
+    }
+
     public function setIsLastPeriod(bool $isLastPeriod): self
     {
         $this->isLastPeriod = $isLastPeriod;

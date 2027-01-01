@@ -137,27 +137,22 @@ class Budget extends Model
     /**
      * @return \Illuminate\Support\Collection|Period[]
      */
-    public function periods(): \Illuminate\Support\Collection
+    public function periods(?Carbon $until = null): \Illuminate\Support\Collection
     {
-        if ($this->relationLoaded('periods')) {
+        if ($until === null && $this->relationLoaded('periods')) {
             return $this->getRelation('periods');
         }
 
-        $periods = $this->periodsUntil(Carbon::now()->add($this->renewal_frequency === 'yearly' ? 'year' : 'month', 1));
+        if (is_null($this->renewal_frequency)) {
+            $periods = $this->createPeriodsForOneTimeBudget();
+        } else {
+            $nextRenewal = Carbon::now()->add($this->renewal_frequency === 'yearly' ? 'year' : 'month', 1);
+            $periods = $this->createPeriodsForRenewingBudget($nextRenewal->max($until ?? $nextRenewal));
+        }
 
         $this->setRelation('periods', $periods);
 
         return $periods;
-    }
-
-    /**
-     * @return \Illuminate\Support\Collection<int, Period>
-     */
-    public function periodsUntil(Carbon $date): \Illuminate\Support\Collection
-    {
-        return is_null($this->renewal_frequency)
-            ? $this->createPeriodsForOneTimeBudget()
-            : $this->createPeriodsForRenewingBudget($date);
     }
 
     public function setAttribute($key, $value)

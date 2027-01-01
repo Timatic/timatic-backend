@@ -43,3 +43,30 @@ it('keeps a running balance over the periods of a budget unless unused hours exp
     expect($periods->pluck('attributes.balanceMinutes')->all())->toBe([100, -300, 600])
         ->and($periods->pluck('attributes.remainingMinutes')->all())->toBe([100, -300, 600]);
 });
+
+it('gives the periods and their balance up to a later date', function () {
+    Carbon::setTestNow('2026-03-10 12:00:00');
+    $this->loginUser(permissions: ['budgets.read']);
+
+    $budget = Budget::factory()
+        ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'effective_from' => '2025-12-31 23:00:00', 'effective_to' => '2026-05-31 21:59:59']))
+        ->has(BudgetVersion::factory()->state(['initial_minutes' => 900, 'effective_from' => '2026-05-31 22:00:00', 'effective_to' => null]))
+        ->create([
+            'budget_type_id' => 'support',
+            'renewal_frequency' => 'monthly',
+            'started_at' => '2025-12-31 23:00:00',
+            'ended_at' => '2027-12-30 23:00:00',
+        ]);
+    Entry::factory()->for($budget)->create(['started_at' => '2026-05-15 10:00:00', 'minutes_spent' => 60, 'is_internal' => false]);
+
+    $this->getJson("budgets/{$budget->id}/periods")
+        ->assertSuccessful()
+        ->assertJsonCount(4, 'data')
+        ->assertJsonPath('data.3.attributes.spentMinutes', 60);
+
+    $periods = $this->getJson("budgets/{$budget->id}/periods?until=2026-06-30")->assertSuccessful()->collect('data');
+
+    expect($periods->pluck('attributes.initialMinutes')->all())->toBe([600, 600, 600, 600, 600, 900])
+        ->and($periods->pluck('attributes.spentMinutes')->all())->toBe([0, 0, 0, 0, 60, 0])
+        ->and($periods->pluck('attributes.balanceMinutes')->all())->toBe([600, 1200, 1800, 2400, 2940, 3840]);
+});

@@ -6,15 +6,10 @@ namespace App\Services;
 
 use App\DataTransferObjects\BudgetPlanningMonth;
 use App\Models\Budget;
-use App\Models\Period;
 use App\Models\Plan;
-use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use stdClass;
 
 class BudgetPlanningService
 {
@@ -32,13 +27,11 @@ class BudgetPlanningService
             ->orderBy('id')
             ->get();
 
-        $bookedMinutes = $this->getBookedMinutesPerMonth($budgets->modelKeys(), $yearStart);
         $plannedMinutes = $this->getPlannedMinutesPerDay($budgets->modelKeys());
 
         return $budgets->toBase()->flatMap(fn (Budget $budget): Collection => $this->createMonths(
             $budget,
             $yearStart,
-            $bookedMinutes->get($budget->id),
             $plannedMinutes->get($budget->id, new Collection),
         ));
     }
@@ -47,114 +40,29 @@ class BudgetPlanningService
      * @param  Collection<string, int>  $plannedMinutes
      * @return Collection<int, BudgetPlanningMonth>
      */
-    private function createMonths(Budget $budget, CarbonImmutable $yearStart, ?stdClass $bookedMinutes, Collection $plannedMinutes): Collection
+    private function createMonths(Budget $budget, CarbonImmutable $yearStart, Collection $plannedMinutes): Collection
     {
-        $periods = $budget->periodsUntil(Carbon::instance($yearStart->addYear()));
-
         $startsThisYear = $budget->started_at->greaterThanOrEqualTo($yearStart);
         $endsThisYear = $this->getEnd($budget)->lessThanOrEqualTo($yearStart->addYear());
 
         $firstMonth = $startsThisYear ? $this->toLocal($budget->started_at)->month : 1;
         $lastMonth = $endsThisYear ? max($firstMonth, $this->getEnd($budget)->subSecond()->month) : 12;
 
-        /** @var Collection<int, BudgetPlanningMonth> $months */
-        $months = new Collection;
-        $balanceMinutes = $this->getBalanceMinutesAt($yearStart, $budget, $periods, $bookedMinutes, $plannedMinutes);
-
-        foreach (range($firstMonth, $lastMonth) as $month) {
-            $includesEarlier = $startsThisYear && $month === $firstMonth;
-            $includesLater = $endsThisYear && $month === $lastMonth;
+        return (new Collection(range($firstMonth, $lastMonth)))->map(function (int $month) use ($budget, $yearStart, $plannedMinutes, $startsThisYear, $endsThisYear, $firstMonth, $lastMonth): BudgetPlanningMonth {
             $monthStart = $yearStart->addMonths($month - 1);
-            $startingPeriods = $this->getPeriodsStartingIn($monthStart, $periods);
-            $monthsBooked = new Collection(range($includesEarlier ? 0 : $month, $includesLater ? 13 : $month));
+            $countedFrom = $startsThisYear && $month === $firstMonth ? null : $monthStart;
+            $countedUntil = $endsThisYear && $month === $lastMonth ? null : $monthStart->addMonth();
+            $minutesPerDay = $this->filterPlannedMinutes($plannedMinutes, $countedFrom, $countedUntil);
+            $lastPlannedDate = $minutesPerDay->keys()->max();
 
-            $countedFrom = $includesEarlier ? null : $monthStart;
-            $countedUntil = $includesLater ? null : $monthStart->addMonth();
-
-            $planningMonth = new BudgetPlanningMonth(
+            return new BudgetPlanningMonth(
                 budgetId: $budget->id,
                 year: $yearStart->year,
                 month: $month,
-                startBalanceMinutes: $this->losesUnusedHours($budget) && $startingPeriods->isNotEmpty() ? 0 : $balanceMinutes,
-                initialMinutes: $this->sumInitialMinutes($startingPeriods),
-                bookedMinutes: (int) $monthsBooked->sum(fn (int $index): int => (int) ($bookedMinutes->{"minutes_{$index}"} ?? 0)),
-                plannedMinutes: $this->sumPlannedMinutes($plannedMinutes, $countedFrom, $countedUntil),
-                lastPlannedDate: $this->getLastPlannedDate($plannedMinutes, $countedFrom, $countedUntil),
+                plannedMinutes: (int) $minutesPerDay->sum(),
+                lastPlannedDate: $lastPlannedDate === null ? null : CarbonImmutable::parse($lastPlannedDate, config('timatic.preferred_timezone')),
             );
-
-            $months->push($planningMonth);
-            $balanceMinutes = $planningMonth->getEndBalanceMinutes();
-        }
-
-        return $months;
-    }
-
-    /**
-     * @param  Collection<int, Period>  $periods
-     * @param  Collection<string, int>  $plannedMinutes
-     */
-    private function getBalanceMinutesAt(CarbonImmutable $yearStart, Budget $budget, Collection $periods, ?stdClass $bookedMinutes, Collection $plannedMinutes): int
-    {
-        $earlierPeriods = $periods->filter(fn (Period $period): bool => $period->getStartDate()->isBefore($yearStart));
-
-        if ($earlierPeriods->isEmpty()) {
-            return 0;
-        }
-
-        if (! $this->losesUnusedHours($budget)) {
-            return $this->sumInitialMinutes($earlierPeriods)
-                - (int) ($bookedMinutes->minutes_0 ?? 0)
-                - $this->sumPlannedMinutes($plannedMinutes, null, $yearStart);
-        }
-
-        if ($this->getPeriodsStartingIn($yearStart, $periods)->isNotEmpty()) {
-            return 0;
-        }
-
-        /** @var Period $runningPeriod */
-        $runningPeriod = $earlierPeriods->last();
-        $usedFrom = $runningPeriod === $periods->first() ? null : $this->toLocal($runningPeriod->getStartDate());
-
-        return $runningPeriod->getInitialMinutes() - $this->getUsedMinutes($budget, $plannedMinutes, $usedFrom, $yearStart);
-    }
-
-    private function losesUnusedHours(Budget $budget): bool
-    {
-        return $budget->renewal_frequency !== null && ! $budget->hasRunningBalance();
-    }
-
-    /**
-     * @param  Collection<int, Period>  $periods
-     * @return Collection<int, Period>
-     */
-    private function getPeriodsStartingIn(CarbonImmutable $month, Collection $periods): Collection
-    {
-        return $periods->filter(fn (Period $period): bool => $this->toLocal($period->getStartDate())->isSameMonth($month));
-    }
-
-    /**
-     * @param  array<int, int>  $budgetIds
-     * @return Collection<int, stdClass>
-     */
-    private function getBookedMinutesPerMonth(array $budgetIds, CarbonImmutable $yearStart): Collection
-    {
-        $query = $this->bookedEntries()
-            ->whereIn('budget_id', $budgetIds)
-            ->select('budget_id')
-            ->groupBy('budget_id')
-            ->selectRaw('sum(case when started_at < ? then minutes_spent else 0 end) as minutes_0', [$yearStart->utc()])
-            ->selectRaw('sum(case when started_at >= ? then minutes_spent else 0 end) as minutes_13', [$yearStart->addYear()->utc()]);
-
-        foreach (range(1, 12) as $month) {
-            $monthStart = $yearStart->addMonths($month - 1);
-
-            $query->selectRaw(
-                "sum(case when started_at >= ? and started_at < ? then minutes_spent else 0 end) as minutes_{$month}",
-                [$monthStart->utc(), $monthStart->addMonth()->utc()],
-            );
-        }
-
-        return $query->get()->keyBy('budget_id');
+        });
     }
 
     /**
@@ -163,73 +71,35 @@ class BudgetPlanningService
      */
     private function getPlannedMinutesPerDay(array $budgetIds): Collection
     {
-        $today = $this->getToday();
+        $tomorrow = CarbonImmutable::tomorrow(config('timatic.preferred_timezone'));
 
         return Plan::query()
             ->whereIn('budget_id', $budgetIds)
-            ->where('ends_on', '>=', $today->toDateString())
+            ->where('ends_on', '>=', $tomorrow->toDateString())
             ->whereHas('user')
             ->with('user.employmentHours')
             ->get()
             ->toBase()
             ->groupBy('budget_id')
-            ->map(function (Collection $plans) use ($today): Collection {
+            ->map(function (Collection $plans) use ($tomorrow): Collection {
                 /** @var array<string, int> $minutesPerDay */
                 $minutesPerDay = [];
 
                 foreach ($plans as $plan) {
-                    $day = CarbonImmutable::parse(max($plan->starts_on->toDateString(), $today->toDateString()));
+                    $day = CarbonImmutable::parse(max($plan->starts_on->toDateString(), $tomorrow->toDateString()));
 
                     for (; $day->lessThanOrEqualTo($plan->ends_on); $day = $day->addDay()) {
                         $date = $day->toDateString();
-                        $minutesPerDay[$date] = ($minutesPerDay[$date] ?? 0) + min($plan->minutes_per_day, $plan->user->getEmploymentMinutesOn($day));
+                        $minutes = min($plan->minutes_per_day, $plan->user->getEmploymentMinutesOn($day));
+
+                        if ($minutes > 0) {
+                            $minutesPerDay[$date] = ($minutesPerDay[$date] ?? 0) + $minutes;
+                        }
                     }
                 }
 
                 return new Collection($minutesPerDay);
             });
-    }
-
-    /**
-     * @param  Collection<string, int>  $plannedMinutes
-     */
-    private function getUsedMinutes(Budget $budget, Collection $plannedMinutes, ?CarbonImmutable $from, CarbonImmutable $until): int
-    {
-        $bookedMinutes = $this->bookedEntries()
-            ->where('budget_id', $budget->id)
-            ->where('started_at', '<', $until->utc())
-            ->when($from, fn (Builder $query, CarbonImmutable $from) => $query->where('started_at', '>=', $from->utc()))
-            ->sum('minutes_spent');
-
-        return (int) $bookedMinutes + $this->sumPlannedMinutes($plannedMinutes, $from, $until);
-    }
-
-    private function bookedEntries(): Builder
-    {
-        return DB::table('entries')
-            ->where('is_internal', false)
-            ->whereNull('deleted_at')
-            ->where(fn (Builder $query) => $query
-                ->where('started_at', '<', $this->getToday()->utc())
-                ->orWhere('entry_type', 'custom'));
-    }
-
-    /**
-     * @param  Collection<string, int>  $plannedMinutes
-     */
-    private function sumPlannedMinutes(Collection $plannedMinutes, ?CarbonImmutable $from, ?CarbonImmutable $until): int
-    {
-        return (int) $this->filterPlannedMinutes($plannedMinutes, $from, $until)->sum();
-    }
-
-    /**
-     * @param  Collection<string, int>  $plannedMinutes
-     */
-    private function getLastPlannedDate(Collection $plannedMinutes, ?CarbonImmutable $from, ?CarbonImmutable $until): ?CarbonImmutable
-    {
-        $date = $this->filterPlannedMinutes($plannedMinutes, $from, $until)->filter()->keys()->max();
-
-        return $date === null ? null : CarbonImmutable::parse($date, config('timatic.preferred_timezone'));
     }
 
     /**
@@ -242,22 +112,9 @@ class BudgetPlanningService
             && ($until === null || $date < $until->toDateString()));
     }
 
-    /**
-     * @param  Collection<int, Period>  $periods
-     */
-    private function sumInitialMinutes(Collection $periods): int
-    {
-        return (int) $periods->sum(fn (Period $period): int => $period->getInitialMinutes());
-    }
-
     private function getEnd(Budget $budget): CarbonImmutable
     {
         return $this->toLocal($budget->archived_at?->min($budget->ended_at) ?? $budget->ended_at);
-    }
-
-    private function getToday(): CarbonImmutable
-    {
-        return CarbonImmutable::today(config('timatic.preferred_timezone'));
     }
 
     private function toLocal(CarbonInterface $date): CarbonImmutable

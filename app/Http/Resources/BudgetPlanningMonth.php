@@ -30,9 +30,6 @@ class BudgetPlanningMonth extends JsonApiResource
             'budgetId' => (string) $this->budgetId,
             'year' => $this->year,
             'month' => $this->month,
-            'startBalanceMinutes' => $this->startBalanceMinutes,
-            'initialMinutes' => $this->initialMinutes,
-            'bookedMinutes' => $this->bookedMinutes,
             'plannedMinutes' => $this->plannedMinutes,
             'lastPlannedDate' => $this->lastPlannedDate?->toDateString(),
         ];

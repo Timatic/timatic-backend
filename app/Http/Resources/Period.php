@@ -18,7 +18,7 @@ class Period extends JsonApiResource
     public function toAttributes(Request $request): array
     {
         $tags = ['budget.'.$this->budget->id];
-        $cacheKey = ($this->budget->hasRunningBalance() ? 'period.running-balance.' : 'period.own-balance.').$this->resource->getId();
+        $cacheKey = ($this->budget->hasRunningBalance() ? 'period.running-balance.' : 'period.own-balance.').$this->resource->getId().($this->isLastPeriod() ? '.last' : '');
 
         $attributes = Cache::tags($tags)->remember($cacheKey, 60 * 60 * 24, fn (): array => [
             'budgetTitle' => $this->getTitle(),
