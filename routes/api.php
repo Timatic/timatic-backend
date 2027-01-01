@@ -33,6 +33,7 @@ use App\Http\Controllers\Overtimes\ApproveOvertimeController;
 use App\Http\Controllers\Overtimes\MarkOvertimeAsExportedController;
 use App\Http\Controllers\Overtimes\OvertimeController;
 use App\Http\Controllers\Planning\ContractHoursController;
+use App\Http\Controllers\Planning\GetBudgetPlanningsController;
 use App\Http\Controllers\Planning\PlanController;
 use App\Http\Controllers\Reports\GetDailyProgressController;
 use App\Http\Controllers\Reports\GetTimeSpentTotalsController;
@@ -143,5 +144,9 @@ Route::middleware([
             ->except('show');
 
         Route::apiResource('plans', PlanController::class)->except('show');
+
+        Route::get('budget-plannings', GetBudgetPlanningsController::class)
+            ->middleware('can:viewAny,App\Models\Plan')
+            ->name('budget-plannings.index');
     });
 });

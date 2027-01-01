@@ -143,15 +143,21 @@ class Budget extends Model
             return $this->getRelation('periods');
         }
 
-        if (is_null($this->renewal_frequency)) {
-            $periods = $this->createPeriodsForOneTimeBudget();
-        } else {
-            $periods = $this->createPeriodsForRenewingBudget();
-        }
+        $periods = $this->periodsUntil(Carbon::now()->add($this->renewal_frequency === 'yearly' ? 'year' : 'month', 1));
 
         $this->setRelation('periods', $periods);
 
         return $periods;
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Period>
+     */
+    public function periodsUntil(Carbon $date): \Illuminate\Support\Collection
+    {
+        return is_null($this->renewal_frequency)
+            ? $this->createPeriodsForOneTimeBudget()
+            : $this->createPeriodsForRenewingBudget($date);
     }
 
     public function setAttribute($key, $value)
@@ -183,14 +189,13 @@ class Budget extends Model
         return $periods;
     }
 
-    private function createPeriodsForRenewingBudget(): \Illuminate\Support\Collection
+    private function createPeriodsForRenewingBudget(Carbon $until): \Illuminate\Support\Collection
     {
         /** @var \Illuminate\Support\Collection<int, Period> $periods */
         $periods = new \Illuminate\Support\Collection;
 
         $frequency = ($this->renewal_frequency == 'yearly' ? 'year' : 'month');
         $startDate = $this->started_at->clone();
-        $maxPeriodEndDate = Carbon::now()->add($frequency, 1);
         $endDate = $this->archived_at ?? $this->ended_at;
 
         $alignToMonthStart = config('timatic.feature.align_periods_to_month_start') && $frequency === 'month';
@@ -218,7 +223,7 @@ class Budget extends Model
 
             $startDate->add($frequency, 1);
             $isFirstPeriod = false;
-        } while ($startDate->isBefore($endDate) && $startDate->isBefore($maxPeriodEndDate));
+        } while ($startDate->isBefore($endDate) && $startDate->isBefore($until));
 
         if ($periods->count() >= 1) {
             if (! is_null($periods->first())) {
