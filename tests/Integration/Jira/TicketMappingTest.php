@@ -67,7 +67,7 @@ it('books an event on the customer and budget its ticket is mapped to', function
 
     $event = TimeEvent::query()->sole();
 
-    expect((int) $event->customer_id)->toBe($mappedBudget->customer_id)
+    expect($event->customer_id)->toBe($mappedBudget->customer_id)
         ->and($event->budget_id)->toBe($mappedBudget->id);
 });
 
@@ -91,7 +91,7 @@ it('drops a budget of another customer than the ticket is mapped to', function (
 
     $event = TimeEvent::query()->sole();
 
-    expect((int) $event->customer_id)->toBe($mappedCustomer->id)
+    expect($event->customer_id)->toBe($mappedCustomer->id)
         ->and($event->budget_id)->toBeNull();
 });
 
@@ -131,7 +131,7 @@ it('keeps what the client sent for a ticket that is not mapped', function () {
 
     $event = TimeEvent::query()->sole();
 
-    expect((int) $event->customer_id)->toBe($sentBudget->customer_id)
+    expect($event->customer_id)->toBe($sentBudget->customer_id)
         ->and($event->budget_id)->toBe($sentBudget->id);
 });
 

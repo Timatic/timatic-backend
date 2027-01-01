@@ -1,41 +1,47 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Console\Commands;
 
-use App\Models\Activity;
+use App\Integrations\Tickets\TicketService;
+use App\Jobs\RebuildUserDay;
 use App\Models\Budget;
-use App\Models\EntrySuggestion;
 use App\Models\Event;
 use App\Models\User;
-use Carbon\Carbon;
-use Faker\Factory;
-use Faker\Generator;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
+/**
+ * @phpstan-type WorkItem array{customer?: int, ticket?: string, repository?: string, events: list<array{0: string, 1: string, 2: string, 3?: int}>}
+ */
 class SeedEntrySuggestionsCommand extends Command
 {
-    protected $signature = 'timatic:dummy-suggestions {--user= : Email address of the user to create suggestions for}';
+    private const array PROFILES = ['developer', 'consultant'];
+
+    private const array SOURCES = [
+        'browser_focus' => 'browser',
+        'calendar_event_started' => 'google_calendar',
+        'claude_prompt_submitted' => 'claude_code',
+    ];
+
+    protected $signature = 'timatic:dummy-suggestions
+        {--user= : Email address of the user to create suggestions for}
+        {--profile=developer : Whose workdays to seed, developer or consultant}';
 
     protected $description = 'Seed dummy entry suggestions for a specific user';
 
-    private Generator $faker;
-
-    /** @var Budget[] */
-    private array $budgets = [];
-
-    /** @var string[] */
-    private array $sources = [];
-
-    /** @var int[] */
-    private array $fixedHours = [6, 9, 11, 14, 16];
-
-    public function handle(): int
+    public function handle(TicketService $ticketService): int
     {
-        $originalQueueConnection = config('queue.default');
-        config(['queue.default' => 'sync']);
+        $profile = $this->option('profile');
 
-        $this->faker = Factory::create('nl_NL');
+        if (! in_array($profile, self::PROFILES, true)) {
+            $this->error('The profile must be one of: '.implode(', ', self::PROFILES));
+
+            return self::FAILURE;
+        }
 
         $email = $this->option('user') ?? $this->ask('User email address');
         $user = User::where('email', $email)->first();
@@ -46,182 +52,102 @@ class SeedEntrySuggestionsCommand extends Command
             return self::FAILURE;
         }
 
-        $this->budgets = Budget::with(['customer', 'allowedUsers'])
+        $budgets = $this->budgetsOfThreeCustomers($user);
+
+        if ($budgets->isEmpty()) {
+            $this->warn('No budgets found. Skipping entry suggestion creation.');
+
+            return self::SUCCESS;
+        }
+
+        /** @var list<list<WorkItem>> $workdays */
+        $workdays = require database_path("seeders/Dummy/workdays/{$profile}.php");
+
+        foreach ($this->lastFiveWorkdays() as $index => $date) {
+            $this->replaceEvents($user, $date, $workdays[$index], $budgets);
+
+            RebuildUserDay::dispatchSync((int) $user->id, $date->toDateString());
+        }
+
+        collect($workdays)->flatten(1)->pluck('ticket')->filter()->unique()
+            ->each(fn (string $ticketNumber) => $ticketService->lookUpTicket($ticketNumber));
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  list<WorkItem>  $workItems
+     * @param  Collection<int, Budget>  $budgets
+     */
+    private function replaceEvents(User $user, CarbonImmutable $date, array $workItems, Collection $budgets): void
+    {
+        Event::query()
+            ->where('user_id', $user->id)
+            ->where('ended_at', '>=', $date->utc())
+            ->where('ended_at', '<', $date->addDay()->utc())
+            ->delete();
+
+        Event::withoutEvents(function () use ($user, $date, $workItems, $budgets): void {
+            foreach ($workItems as $workItem) {
+                $budget = isset($workItem['customer']) ? $budgets[$workItem['customer'] % $budgets->count()] : null;
+
+                $this->createEvents($user, $date, $workItem, $budget);
+            }
+        });
+    }
+
+    /** @param WorkItem $workItem */
+    private function createEvents(User $user, CarbonImmutable $date, array $workItem, ?Budget $budget): void
+    {
+        foreach ($workItem['events'] as $event) {
+            [$time, $eventTypeId, $title] = $event;
+            $minutes = $event[3] ?? null;
+            $moment = $date->setTimeFromTimeString($time)->utc();
+            $sourceId = self::SOURCES[$eventTypeId] ?? 'github';
+
+            Event::create([
+                'user_id' => $user->id,
+                'source_id' => $sourceId,
+                'event_type_id' => $eventTypeId,
+                'external_id' => $sourceId === 'google_calendar' ? Str::slug($title) : null,
+                'customer_id' => $budget?->customer_id,
+                'budget_id' => $budget?->id,
+                'ticket_number' => $workItem['ticket'] ?? null,
+                'title' => $title,
+                'meta_data' => isset($workItem['repository']) && $sourceId === 'github' ? ['repository' => 'timatic-demo/'.$workItem['repository']] : null,
+                'started_at' => $minutes === null ? null : $moment,
+                'ended_at' => $moment->addMinutes($minutes ?? 0),
+                'is_internal' => false,
+            ]);
+        }
+    }
+
+    /** @return Collection<int, Budget> */
+    private function budgetsOfThreeCustomers(User $user): Collection
+    {
+        return Budget::query()
             ->whereIn('budget_type_id', ['project', 'support', 'retainer'])
             ->whereNull('archived_at')
             ->where(function ($query) use ($user) {
                 $query->whereDoesntHave('allowedUsers')
                     ->orWhereHas('allowedUsers', fn ($q) => $q->where('users.id', $user->id));
             })
+            ->inRandomOrder()
             ->get()
-            ->all();
-
-        if (empty($this->budgets)) {
-            $this->warn('No budgets found. Skipping entry suggestion creation.');
-
-            return self::SUCCESS;
-        }
-
-        $this->sources = ['jira', 'google_calendar', 'bitbucket'];
-
-        $workdays = $this->getLastFiveWorkdays();
-
-        $this->deleteExistingEvents($user, $workdays);
-
-        foreach ($workdays as $dayIndex => $workday) {
-            shuffle($this->sources);
-            foreach ($this->sources as $sourceIndex => $sourceId) {
-                $this->createEntrySuggestion($user, $workday, $sourceId, $dayIndex, $sourceIndex);
-            }
-        }
-
-        config(['queue.default' => $originalQueueConnection]);
-
-        return self::SUCCESS;
+            ->unique('customer_id')
+            ->take(3)
+            ->values()
+            ->toBase();
     }
 
-    /** @param array<int, Carbon> $workdays */
-    private function deleteExistingEvents(User $user, array $workdays): void
+    /** @return Collection<int, CarbonImmutable> */
+    private function lastFiveWorkdays(): Collection
     {
-        $events = Event::where('user_id', $user->id)
-            ->where(function ($query) use ($workdays) {
-                foreach ($workdays as $workday) {
-                    $query->orWhereBetween('started_at', [
-                        $workday->copy()->startOfDay(),
-                        $workday->copy()->endOfDay(),
-                    ]);
-                }
-            })
-            ->get();
+        $today = CarbonImmutable::today(config('timatic.preferred_timezone'));
 
-        $suggestionIds = Activity::whereHas('events', fn ($query) => $query->whereIn('events.id', $events->pluck('id')))
-            ->whereNotNull('entry_suggestion_id')
-            ->pluck('entry_suggestion_id');
-
-        EntrySuggestion::whereIn('id', $suggestionIds)->delete();
-
-        Event::whereIn('id', $events->pluck('id'))->delete();
-    }
-
-    /** @return array<int, Carbon> */
-    private function getLastFiveWorkdays(): array
-    {
-        $workdays = [];
-        $date = Carbon::today();
-
-        while (count($workdays) < 5) {
-            if (! $date->isWeekend()) {
-                $workdays[] = $date->copy();
-            }
-            $date->subDay();
-        }
-
-        return array_reverse($workdays);
-    }
-
-    private function createEntrySuggestion(User $user, Carbon $date, string $sourceId, int $dayIndex, int $sourceIndex): void
-    {
-        $budget = $this->faker->randomElement($this->budgets);
-        $hour = $this->fixedHours[($dayIndex * count($this->sources) + $sourceIndex) % count($this->fixedHours)];
-        $startedAt = $date->copy()->setTime($hour, $this->faker->randomElement([0, 15, 30, 45]));
-        $endedAt = $startedAt->copy()->addMinutes($this->faker->numberBetween(1, 8) * 15);
-
-        $fields = match ($sourceId) {
-            'google_calendar' => $this->googleCalendarFields(),
-            'bitbucket' => $this->bitbucketFields(),
-            default => $this->jiraFields(),
-        };
-
-        Event::create([
-            'source_id' => $sourceId,
-            'user_id' => $user->id,
-            'budget_id' => $budget->id,
-            'customer_id' => $budget->customer_id,
-            'started_at' => $startedAt,
-            'ended_at' => $endedAt,
-            'is_internal' => false,
-            ...$fields,
-        ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function jiraFields(): array
-    {
-        return [
-            'ticket_id' => Str::uuid(),
-            'ticket_number' => 'JIRA-'.$this->faker->numberBetween(1000, 9999),
-            'ticket_type' => 'issue',
-            'title' => $this->faker->randomElement([
-                'Backend API ontwikkeling',
-                'Database migratie uitvoeren',
-                'Performance optimalisatie',
-                'Security update implementeren',
-                'Feature development sprint',
-            ]),
-            'description' => $this->faker->randomElement([
-                'Nieuwe functionaliteit geïmplementeerd volgens specificaties',
-                'Kritieke bug opgelost in productieomgeving',
-                'Code review en refactoring werkzaamheden',
-                'Database optimalisatie en query tuning',
-                'API endpoint ontwikkeling en testing',
-            ]),
-            'event_type_id' => 'issue_worklog_created',
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function googleCalendarFields(): array
-    {
-        return [
-            'ticket_id' => null,
-            'ticket_number' => null,
-            'ticket_type' => null,
-            'title' => $this->faker->randomElement([
-                'Klant overleg',
-                'Sprint planning meeting',
-                'Code review sessie',
-                'Stand-up meeting',
-                'Architectuur bespreking',
-            ]),
-            'description' => $this->faker->randomElement([
-                'Wekelijks statusoverleg met de klant',
-                'Sprint planning voor de komende twee weken',
-                'Code review van recente pull requests',
-                'Dagelijkse stand-up met het team',
-                'Technische bespreking over systeemarchitectuur',
-            ]),
-            'event_type_id' => 'calendar_event_started',
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function bitbucketFields(): array
-    {
-        $eventTypeId = $this->faker->randomElement(['commit_created', 'pr_merged', 'pr_approved']);
-
-        $title = $eventTypeId === 'commit_created'
-            ? $this->faker->randomElement([
-                'Fix: resolve null pointer in budget calculation',
-                'Refactor: extract payment service logic',
-                'Add: implement time entry validation',
-                'Update: improve API response structure',
-                'Fix: correct overtime calculation edge case',
-            ])
-            : $this->faker->randomElement([
-                'Feature/time-entry-bulk-import',
-                'Fix/budget-period-calculation',
-                'Refactor/api-authentication-flow',
-                'Feature/customer-export-csv',
-                'Fix/overtime-rounding-error',
-            ]);
-
-        return [
-            'ticket_id' => null,
-            'ticket_number' => null,
-            'ticket_type' => null,
-            'title' => $title,
-            'description' => null,
-            'event_type_id' => $eventTypeId,
-        ];
+        return collect(range(6, 0))
+            ->map(fn (int $daysAgo) => $today->subDays($daysAgo))
+            ->filter(fn (CarbonImmutable $date) => $date->isWeekday())
+            ->values();
     }
 }

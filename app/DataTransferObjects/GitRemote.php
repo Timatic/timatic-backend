@@ -11,6 +11,11 @@ use App\Exceptions\InvalidGitRemoteException;
  */
 readonly class GitRemote
 {
+    private const SSH_HOST_ALIASES = [
+        'ssh.bitbucket.org' => 'bitbucket.org',
+        'ssh.github.com' => 'github.com',
+    ];
+
     public function __construct(
         public string $host,
         public string $path,
@@ -35,7 +40,9 @@ readonly class GitRemote
             throw InvalidGitRemoteException::forUrl($url);
         }
 
-        return new self(strtolower($host), (string) $path);
+        $host = strtolower($host);
+
+        return new self(self::SSH_HOST_ALIASES[$host] ?? $host, (string) $path);
     }
 
     public function name(): string

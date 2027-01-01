@@ -16,9 +16,11 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Mail\Mailable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Saloon\Http\Connector;
 use Saloon\Http\Request;
 use Tests\TestCase;
@@ -122,25 +124,30 @@ test('integrations have a service provider', function (string $path, string $nam
 
 /*
 |--------------------------------------------------------------------------
-| One type string per integration
+| Types of an integration: one, or one per source when they share an OAuth client
 |--------------------------------------------------------------------------
 */
 
-test('an integration loads its config, views, translations and migrations under its type', function (string $path, string $namespace): void {
-    $type = integrationType($namespace);
+test('an integration loads its config, views, translations and migrations under one of its types', function (string $path, string $namespace): void {
+    $types = integrationTypes($namespace);
 
     foreach (glob("{$path}/config/*.php") as $config) {
-        expect(basename($config, '.php'))->toBe($type)
-            ->and(config()->has($type))->toBeTrue();
+        $configName = basename($config, '.php');
+
+        expect($types)->toContain($configName)
+            ->and(config()->has($configName))->toBeTrue();
     }
 
     if (is_dir("{$path}/resources/views")) {
-        expect(array_map(realpath(...), app('view')->getFinder()->getHints()[$type] ?? []))->toContain(realpath("{$path}/resources/views"));
+        $viewPaths = $types->flatMap(fn (string $type): array => app('view')->getFinder()->getHints()[$type] ?? []);
+
+        expect($viewPaths->map(realpath(...)))->toContain(realpath("{$path}/resources/views"));
     }
 
     if (is_dir("{$path}/resources/lang")) {
-        expect(app('translator')->getLoader()->namespaces())->toHaveKey($type)
-            ->and(realpath(app('translator')->getLoader()->namespaces()[$type]))->toBe(realpath("{$path}/resources/lang"));
+        $langPaths = $types->map(fn (string $type): ?string => app('translator')->getLoader()->namespaces()[$type] ?? null)->filter();
+
+        expect($langPaths->map(realpath(...)))->toContain(realpath("{$path}/resources/lang"));
     }
 
     if (is_dir("{$path}/database/migrations")) {
@@ -148,12 +155,11 @@ test('an integration loads its config, views, translations and migrations under 
     }
 
     if (defined("{$namespace}\\ServiceProvider::SOURCE_ID")) {
-        expect(constant("{$namespace}\\ServiceProvider::SOURCE_ID"))->toBe($type);
+        expect($types)->toContain(constant("{$namespace}\\ServiceProvider::SOURCE_ID"));
     }
 })->with($packagesByName);
 
-test('the filament pages of an integration are registered under its type', function (string $path, string $namespace): void {
-    $type = integrationType($namespace);
+test('the filament pages of an integration are registered under the type in their slug', function (string $path, string $namespace): void {
     $pages = collect(glob("{$path}/src/Filament/Pages/*.php"))
         ->map(fn (string $file): string => "{$namespace}\\Filament\\Pages\\".basename($file, '.php'));
     $registered = collect(app(IntegrationTypeRegistry::class)->allPageEntries())
@@ -161,16 +167,23 @@ test('the filament pages of an integration are registered under its type', funct
 
     expect($registered->sort()->values()->all())->toBe($pages->sort()->values()->all());
 
-    foreach ($registered->keys() as $slug) {
-        expect($slug)->toStartWith("{$type}.");
+    foreach ($registered as $slug => $page) {
+        expect(app(IntegrationTypeRegistry::class)->pageClasses(Str::before($slug, '.')))->toContain($page);
     }
 })->with($packagesByName);
 
-test('an integration has a settings page that renames and deletes it', function (string $path): void {
+test('every type of an integration has a settings page that renames and deletes it', function (string $path, string $namespace): void {
     $settingsPage = "{$path}/src/Filament/Pages/SettingsPage.php";
 
     expect($settingsPage)->toBeFile();
     expect((string) file_get_contents($settingsPage))->toContain("TextInput::make('title')", "Action::make('save')", 'DeleteAction::make()');
+
+    foreach (integrationTypes($namespace) as $type) {
+        $settingsPages = collect(app(IntegrationTypeRegistry::class)->pageClasses($type))
+            ->filter(fn (string $page): bool => is_a($page, "{$namespace}\\Filament\\Pages\\SettingsPage", true));
+
+        expect($settingsPages)->not->toBeEmpty("{$type} has no settings page");
+    }
 })->with(array_filter($packagesByName, fn (array $package): bool => glob("{$package[0]}/src/Filament/Pages/*.php") !== []));
 
 test('the commands of an integration are registered with artisan', function (string $path, string $namespace): void {
@@ -181,24 +194,24 @@ test('the commands of an integration are registered with artisan', function (str
     expect($commands->reject(fn (string $command): bool => in_array($command, $registered))->all())->toBe([]);
 })->with($packagesByName);
 
-test('the capability providers of an integration are registered under its type', function (string $path, string $namespace): void {
-    $type = integrationType($namespace);
-    $registered = [
-        'TicketProvider' => app(TicketProviderRegistry::class)->all()[$type] ?? null,
-        'GitProvider' => app(GitProviderRegistry::class)->all()[$type] ?? null,
-        'SuggestionProvider' => app(SuggestionProviderRegistry::class)->all()[$type] ?? null,
-        'ExportProvider' => in_array($type, app(ExportProviderRegistry::class)->registeredTypes()) ? "{$namespace}\\ExportProvider" : null,
-    ];
-    $shipped = collect($registered)->keys()
-        ->map(fn (string $provider): string => "{$namespace}\\{$provider}")
-        ->filter(fn (string $class): bool => class_exists($class))
+test('the capability providers of an integration are registered under its types', function (string $path, string $namespace): void {
+    $registered = integrationTypes($namespace)
+        ->flatMap(fn (string $type): array => [
+            app(TicketProviderRegistry::class)->all()[$type] ?? null,
+            app(GitProviderRegistry::class)->all()[$type] ?? null,
+            app(SuggestionProviderRegistry::class)->all()[$type] ?? null,
+            in_array($type, app(ExportProviderRegistry::class)->registeredTypes()) ? "{$namespace}\\ExportProvider" : null,
+        ])
+        ->filter();
+    $shipped = collect(['TicketProvider', 'GitProvider', 'SuggestionProvider', 'ExportProvider'])
+        ->flatMap(fn (string $capability): Collection => integrationProviders($path, $namespace, $capability))
         ->reject(fn (string $class): bool => archIgnored('provider-registration')->contains($class));
 
-    expect(array_values(array_filter($registered)))->toBe($shipped->values()->all());
+    expect($registered->sort()->values()->all())->toBe($shipped->sort()->values()->all());
 })->with($packagesByName);
 
-test('the tables of an integration are prefixed with its type', function (string $path, string $namespace): void {
-    $prefix = str_replace('-', '_', integrationType($namespace)).'_';
+test('the tables of an integration are prefixed with one of its types', function (string $path, string $namespace): void {
+    $prefixes = integrationTypes($namespace)->map(fn (string $type): string => str_replace('-', '_', $type).'_');
     $modelTables = collect(glob("{$path}/src/Models/*.php"))
         ->map(function (string $file) use ($namespace): string {
             /** @var Model $model */
@@ -215,20 +228,20 @@ test('the tables of an integration are prefixed with its type', function (string
             return $matches[1];
         });
 
-    expect($modelTables->merge($migrationTables)->reject(fn (string $table): bool => str_starts_with($table, $prefix))->values()->all())->toBe([]);
+    expect($modelTables->merge($migrationTables)->reject(fn (string $table): bool => Str::startsWith($table, $prefixes))->values()->all())->toBe([]);
 })->with($packagesByName);
 
-test('a suggestion source publishes its icon', function (string $path, string $namespace): void {
-    $sourceId = constant("{$namespace}\\ServiceProvider::SOURCE_ID");
-    $icon = "{$path}/resources/icons/{$sourceId}.svg";
+test('every suggestion source publishes its icon', function (string $path, string $namespace): void {
+    $sourceIds = integrationProviders($path, $namespace, 'SuggestionProvider')->map(fn (string $provider): string => app($provider)->sourceId());
+    $icons = $sourceIds->mapWithKeys(fn (string $sourceId): array => ["{$path}/resources/icons/{$sourceId}.svg" => public_path("icons/{$sourceId}.svg")]);
 
     $publishedIcons = collect(ServiceProvider::pathsToPublish("{$namespace}\\ServiceProvider", 'source-icons'))
         ->mapWithKeys(fn (string $to, string $from): array => [(string) realpath($from) => $to]);
 
-    expect(app("{$namespace}\\SuggestionProvider")->sourceId())->toBe($sourceId)
-        ->and($icon)->toBeFile()
-        ->and($publishedIcons->all())->toBe([realpath($icon) => public_path("icons/{$sourceId}.svg")]);
-})->with(array_filter($packagesByName, fn (array $package): bool => class_exists("{$package[1]}\\SuggestionProvider")));
+    expect($sourceIds->diff(integrationTypes($namespace))->all())->toBe([])
+        ->and($icons->keys())->each->toBeFile()
+        ->and($publishedIcons->sortKeys()->all())->toBe($icons->sortKeys()->all());
+})->with(array_filter($packagesByName, fn (array $package): bool => integrationProviders($package[0], $package[1], 'SuggestionProvider')->isNotEmpty()));
 
 /*
 |--------------------------------------------------------------------------
@@ -237,7 +250,7 @@ test('a suggestion source publishes its icon', function (string $path, string $n
 */
 
 arch('integration connectors extend the saloon connector')
-    ->expect($packages->map(fn (string $namespace): string => "{$namespace}\\Connector")->filter(fn (string $class): bool => class_exists($class))->values()->all())
+    ->expect($packages->flatMap(fn (string $namespace, string $path): array => array_map(fn (string $file): string => "{$namespace}\\".basename($file, '.php'), glob("{$path}/src/*Connector.php")))->values()->all())
     ->toExtend(Connector::class);
 
 test('an integration with oauth ships the full token flow', function (string $path, string $namespace): void {
@@ -289,8 +302,7 @@ test('saloon requests map their response to a DTO', function () use ($packages):
 
 arch('capability providers implement their interface', function (string $provider, string $interface) use ($packages): void {
     $providerClasses = $packages
-        ->map(fn (string $namespace): string => "{$namespace}\\{$provider}")
-        ->filter(fn (string $class): bool => class_exists($class));
+        ->flatMap(fn (string $namespace, string $path): Collection => integrationProviders($path, $namespace, $provider));
 
     expect($providerClasses)->not->toBeEmpty();
     expect($providerClasses->all())->toImplement($interface);

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $id
  * @property ?string $name
  * @property ?int $weight
+ * @property ?bool $is_planned
  * @property Collection<int, Event> $events
  */
 class EventType extends Model
@@ -24,6 +25,13 @@ class EventType extends Model
     protected $keyType = 'string';
 
     protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'is_planned' => 'boolean',
+        ];
+    }
 
     /**
      * @return HasMany<Event, $this>

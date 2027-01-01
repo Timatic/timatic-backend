@@ -63,10 +63,6 @@ jobs:
       - name: Install Dependencies
         run: composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
 
-      # Scramble Pro (paid) is only needed to generate the spec; `composer docs:api` installs it temporarily
-      - name: Configure Scramble Pro credentials
-        run: composer config -g http-basic.satis.dedoc.co "${{ secrets.SCRAMBLE_USERNAME }}" "${{ secrets.SCRAMBLE_PASSWORD }}"
-
       - name: Copy .env
         run: cp .env.example .env
 

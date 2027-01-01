@@ -29,7 +29,7 @@ it('includes the customer and actions of the tickets', function () {
         id: 'EB-389',
         number: 'EB-389',
         title: 'Login page broken',
-        created_at: CarbonImmutable::parse('2024-01-15T10:30:00Z'),
+        opened_at: CarbonImmutable::parse('2024-01-15T10:30:00Z'),
         closed_at: null,
         url: 'https://example.atlassian.net/browse/EB-389',
         customer_id: $customer->id,

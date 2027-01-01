@@ -44,6 +44,7 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ->get();
 
         $entries = Entry::query()
+            ->with('entrySuggestion.activities.events')
             ->where('user_id', $this->userId)
             ->where('started_at', '<', $day->copy()->addDay())
             ->where('ended_at', '>', $day)
@@ -70,21 +71,20 @@ class RebuildUserDay implements ShouldBeUniqueUntilProcessing, ShouldQueue
      */
     private function previousSequenceBookings(Collection $events): Collection
     {
-        $eventsWithoutMapping = $events
-            ->filter(fn (Event $event) => $event->customer_id === null || $event->budget_id === null)
-            ->filter(fn (Event $event) => $event->external_id !== null);
+        $eventsOfSequences = $events->filter(fn (Event $event) => $event->external_id !== null);
 
-        if ($eventsWithoutMapping->isEmpty()) {
+        if ($eventsOfSequences->isEmpty()) {
             return new Collection;
         }
 
-        return PreviousBookingsOfSequences::query($this->userId, $eventsWithoutMapping)
+        return PreviousBookingsOfSequences::query($this->userId, $eventsOfSequences)
             ->get()
             ->map(fn (Entry $entry) => new PreviousSequenceBooking(
                 sourceId: $entry->getAttribute('source_id'),
                 externalId: $entry->getAttribute('external_id'),
                 customerId: $entry->customer_id,
                 budgetId: $entry->budget_id,
+                ticketNumber: $entry->ticket_number,
                 isInternal: $entry->is_internal,
                 startedAt: $entry->started_at,
             ))

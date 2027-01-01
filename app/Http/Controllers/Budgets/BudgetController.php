@@ -51,6 +51,7 @@ class BudgetController extends Controller implements HasMiddleware
             ])
             ->allowedIncludes([
                 AllowedInclude::custom('customer', new IncludedRelationship),
+                AllowedInclude::custom('budgetType', new IncludedRelationship),
                 AllowedInclude::custom('allowedUsers', new IncludedRelationship),
                 AllowedInclude::custom('supervisor', new IncludedRelationship),
                 AllowedInclude::custom('lastPeriod', new CustomRelationInclude),

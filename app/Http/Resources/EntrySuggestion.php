@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use Closure;
 use Illuminate\Http\Request;
 
 /**
@@ -25,12 +26,21 @@ class EntrySuggestion extends JsonApiResource
             'customerId' => $this->customer_id === null ? null : (string) $this->customer_id,
             'userId' => $this->user_id === null ? null : (string) $this->user_id,
             'date' => $this->date,
-            'ticketTitle' => $this->ticket_title,
             'ticketType' => $this->ticket_type,
             'createdAt' => $this->created_at,
             'updatedAt' => $this->updated_at,
             'budgetId' => $this->budget_id,
             'minutesSpent' => $this->minutesSpent(),
+        ];
+    }
+
+    /**
+     * @return array<string, Closure(): ?Ticket>
+     */
+    public function toCustomRelationships(Request $request): array
+    {
+        return [
+            'ticket' => fn () => $this->ticket === null ? null : Ticket::make($this->ticket->toDataTransferObject()),
         ];
     }
 

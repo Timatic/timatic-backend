@@ -17,20 +17,22 @@ final class TopdeskBranchResolver
 
     public function resolveBranchId(Customer $customer): ?string
     {
-        if ($customer->external_id === null) {
+        $externalId = $customer->external_id;
+
+        if ($externalId === null) {
             return null;
         }
 
-        return Cache::remember($this->branchIdKey($customer->external_id), now()->endOfDay(), function () use ($customer): ?string {
+        return Cache::remember($this->branchIdKey($externalId), now()->endOfDay(), function () use ($externalId): ?string {
             $branch = $this->connector->send(
-                new GetBranchesRequest('archived==false;'.$this->branchMatchField.'=='.FiqlBuilder::quote($customer->external_id), $this->branchMatchField)
+                new GetBranchesRequest('archived==false;'.$this->branchMatchField.'=='.FiqlBuilder::quote($externalId), $this->branchMatchField)
             )->dto();
 
             if ($branch === null) {
                 return null;
             }
 
-            Cache::put($this->externalIdKey($branch->id), $customer->external_id, now()->endOfDay());
+            Cache::put($this->externalIdKey($branch->id), $externalId, now()->endOfDay());
 
             return $branch->id;
         });

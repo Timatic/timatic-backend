@@ -17,6 +17,7 @@ class PermissionSeeder extends Seeder
         'entries.create',
         'entries.mark-as-invoiced',
         'events.create',
+        'events.read',
         'overtimes.read',
         'users.impersonate',
         'budgets.create',

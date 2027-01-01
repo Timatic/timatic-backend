@@ -7,9 +7,11 @@ All third-party integrations (Jira, Bitbucket, …) are path-based Composer pack
    - `Git/` — `GitProviderRegistry` → `GitProvider implements GitProviderInterface`
    - `Exports/` — `ExportProviderRegistry` → `ExportProvider implements ExportProviderInterface`
    - `Suggestions/` — `SuggestionProviderRegistry` → `SuggestionProvider implements SuggestionProviderInterface`
-2. Implements OAuth 2.0 via a `{Name}OAuthService` (tokens stored encrypted in `Integration.config`)
-3. Has a mapping model (e.g. `JiraProjectMapping`) linking provider resources to Timatic customers/budgets
+2. Implements OAuth 2.0 via an `OAuthService` (tokens stored encrypted in `Integration.config`)
+3. Has a mapping model (e.g. `ProjectMapping` in Jira) linking provider resources to Timatic customers/budgets
 4. Uses Saloon for API requests
+
+A package may register several types when they are sources of the same provider and share its OAuth client, e.g. `google_calendar` and `google_meet`. Each type then has its own settings page and suggestion provider (`MeetSuggestionProvider`), so admins enable and users connect them separately.
 
 
 ## Rules (always enforced)

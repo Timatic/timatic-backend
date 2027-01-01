@@ -1,8 +1,12 @@
 <?php
 
 use App\Integrations\Tickets\TicketService;
+use App\Models\Activity;
 use App\Models\Customer;
+use App\Models\Entry;
+use App\Models\EntrySuggestion;
 use App\Models\Event;
+use App\Models\Integration;
 use App\Models\TrackedDomain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockClient;
@@ -64,9 +68,100 @@ it('does not create a duplicate event when an overlapping sync fetches the same 
     ]);
 
     new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+    $eventId = Event::sole()->id;
     new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
 
-    expect(Event::count())->toBe(1);
+    expect(Event::sole()->id)->toBe($eventId);
+});
+
+it('replaces the event of a calendar item that moved', function () {
+    $this->freezeSecond();
+    $connection = GoogleCalendarConnection::factory()->create();
+    $calendarItem = [
+        'id' => 'isms_20261120T073000Z',
+        'recurringEventId' => 'isms',
+        'status' => 'confirmed',
+        'summary' => 'ISMS documenten keuren',
+    ];
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            ...$calendarItem,
+            'start' => ['dateTime' => now()->subMinutes(50)->toRfc3339String()],
+            'end' => ['dateTime' => now()->subMinutes(40)->toRfc3339String()],
+        ]]]),
+    ]);
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    MockClient::destroyGlobal();
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            ...$calendarItem,
+            'start' => ['dateTime' => now()->subMinutes(10)->toRfc3339String()],
+            'end' => ['dateTime' => now()->toRfc3339String()],
+        ]]]),
+    ]);
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    $event = Event::sole();
+    expect($event->started_at->toDateTimeString())->toBe(now()->subMinutes(10)->toDateTimeString())
+        ->and($event->ended_at->toDateTimeString())->toBe(now()->toDateTimeString())
+        ->and($event->external_id)->toBe('isms');
+});
+
+it('withdraws the event of a calendar item that moved to a later time', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+    $calendarItem = ['id' => 'isms', 'status' => 'confirmed', 'summary' => 'ISMS documenten keuren'];
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            ...$calendarItem,
+            'start' => ['dateTime' => now()->subMinutes(10)->toRfc3339String()],
+            'end' => ['dateTime' => now()->addMinutes(50)->toRfc3339String()],
+        ]]]),
+    ]);
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    MockClient::destroyGlobal();
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            ...$calendarItem,
+            'start' => ['dateTime' => now()->addDay()->toRfc3339String()],
+            'end' => ['dateTime' => now()->addDay()->addHour()->toRfc3339String()],
+        ]]]),
+    ]);
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::count())->toBe(0);
+});
+
+it('keeps the booked event of a calendar item that moved', function () {
+    $this->freezeSecond();
+    $connection = GoogleCalendarConnection::factory()->create();
+    $bookedEvent = Event::factory()->create([
+        'user_id' => $connection->user_id,
+        'source_id' => ServiceProvider::SOURCE_ID,
+        'external_id' => 'isms',
+        'meta_data' => ['googleEventId' => 'isms'],
+        'started_at' => now()->subMinutes(50),
+        'ended_at' => now()->subMinutes(40),
+    ]);
+    $suggestion = EntrySuggestion::factory()->create(['user_id' => $connection->user_id]);
+    Activity::factory()->create(['user_id' => $connection->user_id, 'entry_suggestion_id' => $suggestion->id])
+        ->events()->attach($bookedEvent);
+    Entry::factory()->create(['user_id' => $connection->user_id, 'entry_suggestion_id' => $suggestion->id]);
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => [[
+            'id' => 'isms',
+            'status' => 'confirmed',
+            'summary' => 'ISMS documenten keuren',
+            'start' => ['dateTime' => now()->subMinutes(10)->toRfc3339String()],
+            'end' => ['dateTime' => now()->toRfc3339String()],
+        ]]]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::query()->pluck('started_at')->map->toDateTimeString()->sort()->values()->all())
+        ->toBe([now()->subMinutes(50)->toDateTimeString(), now()->subMinutes(10)->toDateTimeString()]);
 });
 
 it('stores the recurring event id as external_id so all instances share their sequence', function () {
@@ -171,6 +266,29 @@ it('does not create an event for a calendar event marked as private', function (
 
     expect(Event::count())->toBe(0);
 });
+
+it('does not create an event for a calendar item that marks absence or a working location', function (string $eventType) {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'eventType' => $eventType,
+                    'summary' => 'Papa dag',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::count())->toBe(0);
+})->with(['outOfOffice', 'workingLocation']);
 
 it('does not create an event for a calendar event marked as confidential', function () {
     $connection = GoogleCalendarConnection::factory()->create();
@@ -306,7 +424,20 @@ it('books a calendar item on the customer its attendees work for', function () {
     expect(Event::sole()->customer_id)->toEqual($customer->id);
 });
 
+it('fetches nothing once the google calendar integration is deleted', function () {
+    GoogleCalendarConnection::factory()->create();
+
+    $mock = MockClient::global([
+        ListEventsRequest::class => MockResponse::make(['items' => []]),
+    ]);
+
+    $this->artisan('google-calendar:sync')->assertSuccessful();
+
+    $mock->assertNothingSent();
+});
+
 it('fetches the events since a given date to recover missed suggestions', function () {
+    Integration::factory()->create(['type' => 'google_calendar']);
     GoogleCalendarConnection::factory()->create();
 
     MockClient::global([
@@ -326,4 +457,63 @@ it('fetches the events since a given date to recover missed suggestions', functi
     $this->artisan('google-calendar:sync', ['--since' => now()->subWeek()->toDateString()])->assertSuccessful();
 
     expect(Event::sole()->title)->toBe('Sprint review');
+});
+
+it('does not create an event for an invitation the user declined', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'declined-by-user',
+                    'status' => 'confirmed',
+                    'summary' => 'Declined by the user',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'attendees' => [['email' => 'me@example.org', 'self' => true, 'responseStatus' => 'declined']],
+                ],
+                [
+                    'id' => 'declined-by-colleague',
+                    'status' => 'confirmed',
+                    'summary' => 'Declined by a colleague',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'attendees' => [
+                        ['email' => 'me@example.org', 'self' => true, 'responseStatus' => 'accepted'],
+                        ['email' => 'jan@example.org', 'responseStatus' => 'declined'],
+                    ],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    expect(Event::sole()->title)->toBe('Declined by a colleague');
+});
+
+it('stores a calendar item as planned work with the code of its meet call', function () {
+    $connection = GoogleCalendarConnection::factory()->create();
+
+    MockClient::global([
+        ListEventsRequest::class => MockResponse::make([
+            'items' => [
+                [
+                    'id' => 'google-event-1',
+                    'status' => 'confirmed',
+                    'summary' => 'Standup',
+                    'start' => ['dateTime' => now()->subMinutes(5)->toRfc3339String()],
+                    'end' => ['dateTime' => now()->toRfc3339String()],
+                    'conferenceData' => ['conferenceId' => 'abc-defg-hij'],
+                ],
+            ],
+        ]),
+    ]);
+
+    new SyncUserCalendarJob($connection)->handle(app(OAuthService::class), app(TicketService::class), app(AttendeeCustomerService::class));
+
+    $event = Event::sole();
+    expect($event->meta_data['meetingCode'])->toBe('abc-defg-hij')
+        ->and($event->eventType?->is_planned)->toBeTrue();
 });

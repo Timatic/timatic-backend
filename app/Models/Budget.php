@@ -19,7 +19,7 @@ use UnexpectedValueException;
 
 /**
  * @property int $id
- * @property string $customer_id
+ * @property int $customer_id
  * @property bool $show_to_customer
  * @property string $budget_type_id
  * @property Carbon $started_at

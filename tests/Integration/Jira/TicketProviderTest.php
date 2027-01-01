@@ -49,7 +49,7 @@ it('fetches ticket details with comments and status changes as actions', functio
     expect($ticket->type)->toBe('Bug')
         ->and($ticket->number)->toBe('ACME-12')
         ->and($ticket->title)->toBe('Login fails on Safari')
-        ->and($ticket->created_at->toIso8601String())->toBe('2026-09-01T10:00:00+00:00')
+        ->and($ticket->opened_at->toIso8601String())->toBe('2026-09-01T10:00:00+00:00')
         ->and($ticket->closed_at?->toIso8601String())->toBe('2026-09-05T16:00:00+00:00')
         ->and($ticket->url)->toBe('https://acme.atlassian.net/browse/ACME-12')
         ->and($ticket->customer_id)->toBe($customer->id)

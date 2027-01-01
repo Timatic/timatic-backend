@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Timatic\GoogleCalendar\Jobs;
 
-use App\DataTransferObjects\Ticket;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use Carbon\CarbonImmutable;
@@ -55,16 +54,30 @@ class SyncUserCalendarJob implements ShouldQueue
             return;
         }
 
-        foreach ($response->dto() as $calendarEvent) {
-            if ($calendarEvent->isPrivate()) {
+        $calendarEvents = $response->dto();
+
+        $unbookedStoredEvents = Event::query()
+            ->where('source_id', ServiceProvider::SOURCE_ID)
+            ->where('user_id', $connection->user_id)
+            ->whereIn('meta_data->googleEventId', $calendarEvents->pluck('googleEventId'))
+            ->whereDoesntHave('activities.entrySuggestion.entry')
+            ->get();
+
+        foreach ($calendarEvents as $calendarEvent) {
+            if ($calendarEvent->isPrivate() || $calendarEvent->isDeclined) {
                 continue;
             }
+
+            $unbookedStoredEvents
+                ->whereStrict('meta_data.googleEventId', $calendarEvent->googleEventId)
+                ->reject(fn (Event $event): bool => $event->started_at?->eq($calendarEvent->startedAt) && $event->ended_at->eq($calendarEvent->endedAt))
+                ->each->delete();
 
             if (! $calendarEvent->startedAt->between($startedAfter, now())) {
                 continue;
             }
 
-            $ticket = $this->findTicket($ticketService, $calendarEvent->title, $calendarEvent->description ?? '');
+            $ticket = $ticketService->findTicketInText($calendarEvent->title, $calendarEvent->description ?? '');
 
             Event::firstOrCreate([
                 'source_id' => ServiceProvider::SOURCE_ID,
@@ -81,20 +94,11 @@ class SyncUserCalendarJob implements ShouldQueue
                     ?? $attendeeCustomerService->findCustomerId($calendarEvent->attendeeEmailAddresses),
                 'budget_id' => $ticket?->budget_id,
                 'ended_at' => $calendarEvent->endedAt,
+                'meta_data' => [
+                    'googleEventId' => $calendarEvent->googleEventId,
+                    'meetingCode' => $calendarEvent->meetingCode,
+                ],
             ]);
         }
-    }
-
-    private function findTicket(TicketService $ticketService, string ...$texts): ?Ticket
-    {
-        foreach ($ticketService->ticketKeyPatterns() as $pattern) {
-            foreach ($texts as $text) {
-                if (preg_match('/\b('.$pattern.')\b/i', $text, $matches)) {
-                    return $ticketService->fetchTicketByKey(strtoupper($matches[1]));
-                }
-            }
-        }
-
-        return null;
     }
 }

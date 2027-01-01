@@ -14,6 +14,8 @@ One definition per term. Pages in `docs/` use these words and nothing else for t
 - **Mutation**: the per-budget, per-month summary of credit movement: start balance, used credit, used out of budget, expired credit, renewed credit, end balance.
 - **Supervisor**: the user responsible for a budget on Timatic's side. Receives budget mail alongside the account manager.
 - **Archived budget**: a budget closed early; its last period ends on the archive date and no later periods exist.
+- **Shown to the customer**: a budget flag that says whether the customer may see the budget, through its share link or an external portal.
+- **Share link**: a secret link, one per customer, that shows the hours of the customer's active budgets that are shown to the customer, without logging in.
 
 ## Entries
 
@@ -30,10 +32,10 @@ One definition per term. Pages in `docs/` use these words and nothing else for t
 
 - **Source**: where events come from (an integration such as Jira or GitHub, the browser extension, a calendar).
 - **Event**: one observed signal that work happened: a commit, an issue transition, a browser focus, a calendar meeting. Has an end or a start, an optional customer, budget and ticket, and an event type.
-- **Event type**: the kind of event, with a **weight**. Lower weight is stronger evidence of work; higher weight only fills time nothing stronger claimed for that customer.
+- **Event type**: the kind of event, either **observed** (something happened) or **planned** (someone intended it, such as a calendar item). Observed types have a **weight**: lower weight is stronger evidence of work; higher weight only fills time that no stronger evidence for that customer covers. Planned work only fills time without any observed work or booked entry.
 - **Sequence**: the recurring thing an event is an occurrence of, identified by source plus external id (a recurring calendar meeting is the typical case).
 - **Activity**: one stretch of work on one customer (and ticket, when known) that one or more events of the same day support, from any source and of any event type. Projected from the day's events; never edited by hand.
-- **Suggestion**: a proposed entry for one user and one day, made of one or more activities that chain together. Accepting it creates an entry; dismissing it soft-deletes it.
+- **Suggestion**: a proposed entry for one user and one day, made of one or more activities that chain together. Accepting it creates an entry, which hides it from the list; dismissing it soft-deletes it.
 - **Dismissed suggestion**: a suggestion the user rejected. Its customer, budget, ticket and internal flag form a key; a rebuild projects no new suggestion with that key on that day.
 - **Unused suggestion**: an open suggestion of a past week that has no entry for the same ticket on its day. Users get a weekly reminder of these.
 - **Rebuild** (of a user-day): throwing away the activities and open suggestions of one user on one day and projecting them again from that day's events.

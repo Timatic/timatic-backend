@@ -6,13 +6,17 @@ use App\Integrations\Exports\ExportProviderRegistry;
 use App\Integrations\Exports\ExportService;
 use App\Integrations\Git\GitProviderRegistry;
 use App\Integrations\IntegrationTypeRegistry;
+use App\Integrations\Settings\SettingsRegistry;
 use App\Integrations\Suggestions\ChromeExtensionSuggestionProvider;
 use App\Integrations\Suggestions\SuggestionProviderRegistry;
 use App\Integrations\Tickets\TicketProviderRegistry;
 use App\Integrations\Tickets\TicketService;
 use App\Models\ApiToken;
+use App\Models\Customer;
 use App\Models\User;
 use App\Policies\PermissionPolicy;
+use App\Support\Auth\SharedCustomerViewer;
+use App\Support\Scramble\QueryBuilderParametersExtractor;
 use App\Support\Scramble\RenamePathParametersTransformer;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Dedoc\Scramble\Configuration\ParametersExtractors;
@@ -22,6 +26,7 @@ use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Dedoc\Scramble\Support\OperationExtensions\ParameterExtractor\FormRequestParametersExtractor;
 use Dedoc\Scramble\Support\OperationExtensions\ParameterExtractor\PathParametersExtractor;
 use Dedoc\Scramble\Support\OperationExtensions\ParameterExtractor\ValidateCallParametersExtractor;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\JsonApi\AnonymousResourceCollection as JsonApiResourceCollection;
@@ -30,6 +35,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -51,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ExportProviderRegistry::class);
         $this->app->singleton(ExportService::class);
         $this->app->singleton(SuggestionProviderRegistry::class);
+        $this->app->singleton(SettingsRegistry::class);
     }
 
     public function boot(SuggestionProviderRegistry $suggestionProviders): void
@@ -112,6 +119,7 @@ class AppServiceProvider extends ServiceProvider
                 PathParametersExtractor::class,
                 FormRequestParametersExtractor::class,
                 ValidateCallParametersExtractor::class,
+                QueryBuilderParametersExtractor::class,
             ]))
             ->withDocumentTransformers(RenamePathParametersTransformer::class)
             ->withDocumentTransformers(function (OpenApi $openApi) {
@@ -142,6 +150,27 @@ class AppServiceProvider extends ServiceProvider
             $token->touchLastUsed();
 
             return $token->user ?? $token;
+        });
+
+        Auth::viaRequest('share_token', function (Request $request) {
+            $authorization = (string) $request->header('Authorization');
+
+            if (! str_starts_with($authorization, 'ShareToken ')) {
+                return null;
+            }
+
+            $token = Str::after($authorization, 'ShareToken ');
+            $customer = Customer::query()->where('share_token_hash', hash('sha256', $token))->first();
+
+            return $customer === null ? null : new SharedCustomerViewer($customer);
+        });
+
+        RateLimiter::for('share-token', function (Request $request): Limit {
+            $viewer = $request->user();
+
+            return $viewer instanceof SharedCustomerViewer
+                ? Limit::perMinute(120)->by('share-token:'.$viewer->customer->id)
+                : Limit::none();
         });
 
         Event::listen(function (SocialiteWasCalled $event) {

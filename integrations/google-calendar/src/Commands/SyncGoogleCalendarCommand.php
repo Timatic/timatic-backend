@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Timatic\GoogleCalendar\Commands;
 
+use App\Models\Integration;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Timatic\GoogleCalendar\Jobs\SyncUserCalendarJob;
@@ -18,6 +19,12 @@ class SyncGoogleCalendarCommand extends Command
 
     public function handle(): void
     {
+        if (Integration::query()->where('type', 'google_calendar')->doesntExist()) {
+            $this->info('The Google Calendar integration is not set up, so nothing is synced.');
+
+            return;
+        }
+
         $connections = GoogleCalendarConnection::all();
         $since = $this->option('since') === null ? null : CarbonImmutable::parse($this->option('since'));
 

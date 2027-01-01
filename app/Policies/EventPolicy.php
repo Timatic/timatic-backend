@@ -23,7 +23,7 @@ class EventPolicy
 
     public function viewAny(Authorizable $user): bool
     {
-        return false;
+        return $user->can('events.read');
     }
 
     public function view(Authorizable $user, Event $event): bool

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Suggestions;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\EventCollectionRequest;
 use App\Http\Requests\EventRequest;
 use App\Http\Resources\Event as EventResource;
 use App\Integrations\Tickets\TicketService;
@@ -10,12 +11,16 @@ use App\Models\Budget;
 use App\Models\Customer;
 use App\Models\Event;
 use App\Models\User;
+use App\QueryFilters\DateFilterCallback;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Arr;
+use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\QueryBuilder;
 
 class EventController extends Controller implements HasMiddleware
 {
@@ -28,6 +33,22 @@ class EventController extends Controller implements HasMiddleware
             new Middleware('can:update,event', only: ['edit', 'update']),
             new Middleware('can:delete,event', only: ['destroy']),
         ];
+    }
+
+    public function index(EventCollectionRequest $request): AnonymousResourceCollection
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $events = QueryBuilder::for(Event::query()->whereBelongsTo($user))
+            ->allowedFilters([
+                AllowedFilter::exact('sourceId', 'source_id'),
+                AllowedFilter::callback('endedAt', DateFilterCallback::make('ended_at')),
+            ])
+            ->defaultSort('-ended_at')
+            ->jsonPaginate();
+
+        return EventResource::collection($events);
     }
 
     public function store(EventRequest $request, TicketService $ticketService): EventResource
@@ -54,7 +75,15 @@ class EventController extends Controller implements HasMiddleware
 
         $ticketNumber = Arr::get($attributes, 'ticket_number');
 
-        if (is_string($ticketNumber) && $ticketNumber !== '') {
+        if (! is_string($ticketNumber) || $ticketNumber === '') {
+            $ticketNumber = $ticketService->findTicketKeyInText(
+                (string) Arr::get($attributes, 'title'),
+                (string) Arr::get($attributes, 'description'),
+            );
+            $attributes['ticket_number'] = $ticketNumber;
+        }
+
+        if ($ticketNumber !== null) {
             $mapping = $ticketService->findMappingByTicketKey($ticketNumber);
 
             // A ticket belongs to one customer, so its mapping wins; a sent budget only survives when it belongs to that customer.

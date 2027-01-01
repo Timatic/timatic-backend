@@ -32,7 +32,7 @@ function pushPayload(string $email, array $commits, bool $forced = false): array
                 ], $commits),
             ]],
         ],
-        'repository' => ['full_name' => 'workspace/repo'],
+        'repository' => ['full_name' => 'workspace/repo', 'links' => ['html' => ['href' => 'https://bitbucket.org/workspace/repo']]],
     ];
 }
 
@@ -63,7 +63,7 @@ it('creates a commit_created event for a new commit', function () {
 
     new ProcessWebhookJob($payload, $mapping, 'repo:push')->handle(app(TicketService::class));
 
-    expect(Event::where('event_type_id', 'commit_created')->sole()->meta_data)->toBe(['repository' => 'workspace/repo'])
+    expect(Event::where('event_type_id', 'commit_created')->sole()->meta_data)->toEqual(['repository' => 'workspace/repo', 'repositoryUrl' => 'https://bitbucket.org/workspace/repo', 'host' => 'bitbucket.org'])
         ->and(Event::where('event_type_id', 'rebase')->count())->toBe(0);
 });
 
@@ -182,3 +182,16 @@ it('creates a new commit_created event for a recurring commit title with a diffe
     expect(Event::where('event_type_id', 'commit_created')->count())->toBe(2)
         ->and(Event::where('event_type_id', 'rebase')->count())->toBe(0);
 });
+
+it('does not create an event for a commit Claude made', function (string $message) {
+    EventFacade::fake();
+    User::factory()->create(['email' => 'dev@example.com']);
+
+    new ProcessWebhookJob(pushPayload('dev@example.com', [['message' => $message, 'date' => '2026-09-05T21:38:30+00:00']]), null)
+        ->handle(app(TicketService::class));
+
+    expect(Event::count())->toBe(0);
+})->with([
+    'a line with only its name' => "fix login\n\nreset the session\n\nClaude",
+    'a co-author trailer' => "fix login\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+]);

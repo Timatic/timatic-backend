@@ -3,6 +3,7 @@
 namespace Timatic\Bitbucket\Jobs;
 
 use App\DataTransferObjects\Ticket;
+use App\Integrations\Git\CommitAttribution;
 use App\Integrations\Tickets\TicketService;
 use App\Models\Event;
 use App\Models\GitCommitEmail;
@@ -53,6 +54,10 @@ class ProcessWebhookJob implements ShouldQueue
 
             $knownCommits = [];
             foreach ($change['commits'] ?? [] as $commit) {
+                if (CommitAttribution::hasAgent((string) ($commit['message'] ?? ''))) {
+                    continue;
+                }
+
                 if ($this->isDuplicateDelivery($commit)) {
                     continue;
                 }
@@ -99,7 +104,7 @@ class ProcessWebhookJob implements ShouldQueue
             eventTypeId: self::PR_EVENT_TYPE_MAP[$this->eventKey],
             title: $title,
             timestamp: Carbon::parse($eventTimestamp)->utc(),
-            ticket: $this->findTicket($ticketService, ...array_filter([$title, $branchName])),
+            ticket: $ticketService->findTicketInText(...array_filter([$title, $branchName])),
             externalId: $prId !== null && $eventTimestamp !== null
                 ? $this->eventKey.':'.$prId.':'.$eventTimestamp
                 : null,
@@ -131,7 +136,7 @@ class ProcessWebhookJob implements ShouldQueue
             eventTypeId: 'commit_created',
             title: $commitTitle,
             timestamp: Carbon::parse($date)->utc(),
-            ticket: $this->findTicket($ticketService, ...array_filter([$message, $branchName])),
+            ticket: $ticketService->findTicketInText(...array_filter([$message, $branchName])),
             description: $commitDescription,
             externalId: $this->commitExternalId($commit),
         );
@@ -150,7 +155,7 @@ class ProcessWebhookJob implements ShouldQueue
             'budget_id' => $budgetId,
             'title' => mb_substr($title, 0, 255),
             'description' => $description,
-            'meta_data' => isset($this->payload['repository']['full_name']) ? ['repository' => (string) $this->payload['repository']['full_name']] : null,
+            'meta_data' => $this->repositoryMetaData(),
             // webhook events are point events: the moment is known but the lead-up isn't,
             // so started_at stays null and activity creation estimates the duration
             'started_at' => null,
@@ -167,6 +172,25 @@ class ProcessWebhookJob implements ShouldQueue
         }
 
         Event::create($attributes);
+    }
+
+    /**
+     * The host is kept apart from the url, so work can later be linked and grouped per host.
+     *
+     * @return ?array{repository: string, repositoryUrl?: string, host?: string}
+     */
+    private function repositoryMetaData(): ?array
+    {
+        $repository = (string) ($this->payload['repository']['full_name'] ?? '');
+        $url = $this->payload['repository']['links']['html']['href'] ?? null;
+
+        if ($repository === '') {
+            return null;
+        }
+
+        return is_string($url)
+            ? ['repository' => $repository, 'repositoryUrl' => $url, 'host' => (string) parse_url($url, PHP_URL_HOST)]
+            : ['repository' => $repository];
     }
 
     /** @param array<string, mixed> $commit */
@@ -272,19 +296,6 @@ class ProcessWebhookJob implements ShouldQueue
             $user->bitbucket_account_id = $accountId;
             $user->save();
         }
-    }
-
-    private function findTicket(TicketService $ticketService, string ...$texts): ?Ticket
-    {
-        foreach ($ticketService->ticketKeyPatterns() as $pattern) {
-            foreach ($texts as $text) {
-                if (preg_match('/\b('.$pattern.')\b/i', $text, $matches)) {
-                    return $ticketService->fetchTicketByKey(strtoupper($matches[1]));
-                }
-            }
-        }
-
-        return null;
     }
 
     private function findCommitAuthor(string $rawAuthor): ?User

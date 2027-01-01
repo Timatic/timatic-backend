@@ -69,7 +69,7 @@ class User extends \Illuminate\Foundation\Auth\User implements FilamentUser, Has
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->hasPermissionTo('admin_panel.access') || $this->hasRole('super_admin');
+        return $this->hasPermissionTo('admin_panel.access');
     }
 
     /**
@@ -87,7 +87,7 @@ class User extends \Illuminate\Foundation\Auth\User implements FilamentUser, Has
 
     public function impersonate(): void
     {
-        $this->isImpersonatedById = Auth::user()?->id;
+        $this->isImpersonatedById = Auth::user()?->getAuthIdentifier();
     }
 
     public function isImpersonated(): bool

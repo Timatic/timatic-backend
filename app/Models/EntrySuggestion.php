@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Exceptions\ConflictingSuggestionFieldException;
 use Carbon\Carbon;
 use Database\Factories\EntrySuggestionFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,10 +19,9 @@ use Illuminate\Support\Collection;
  * @property ?int $id
  * @property ?string $ticket_id
  * @property ?string $ticket_number
- * @property ?string $customer_id
+ * @property ?int $customer_id
  * @property ?string $user_id
  * @property ?string $date
- * @property ?string $ticket_title
  * @property ?string $ticket_type
  * @property ?string $customer_name
  * @property ?int $budget_id
@@ -30,12 +31,14 @@ use Illuminate\Support\Collection;
  * @property ?User $user
  * @property Collection<int, Activity> $activities
  * @property ?Entry $entry
+ * @property ?Ticket $ticket
  */
 class EntrySuggestion extends Model
 {
     /** @use HasFactory<EntrySuggestionFactory> */
     use HasFactory;
 
+    use MassPrunable;
     use SoftDeletes;
 
     protected $fillable = [
@@ -44,7 +47,6 @@ class EntrySuggestion extends Model
         'customer_id',
         'user_id',
         'date',
-        'ticket_title',
         'ticket_type',
         'customer_name',
     ];
@@ -53,8 +55,23 @@ class EntrySuggestion extends Model
     {
         return [
             'id' => 'integer',
+            'customer_id' => 'integer',
             'is_internal' => 'bool',
         ];
+    }
+
+    /**
+     * Pruned together with its activities: an open suggestion would be left empty,
+     * and a dismissal has nothing left to suppress once its events are gone.
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return $this->newQuery()
+            ->withTrashed()
+            ->whereDoesntHave('entry')
+            ->where('created_at', '<', now()->subDays(Activity::RETENTION_DAYS));
     }
 
     /**
@@ -134,5 +151,13 @@ class EntrySuggestion extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Ticket, $this>
+     */
+    public function ticket(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class, 'ticket_number', 'number');
     }
 }

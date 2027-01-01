@@ -92,7 +92,7 @@ class InstallCommand extends Command
             ]
         );
 
-        $user->syncRoles([Role::where('name', 'super_admin')->firstOrFail()]);
+        $user->syncRoles([Role::where('name', 'admin')->firstOrFail()]);
 
         return $user;
     }

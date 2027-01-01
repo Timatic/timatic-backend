@@ -21,7 +21,7 @@ test('rebundling rebuilds the user-days of open suggestions from their events', 
     ]);
     Event::factory()->create([
         'user_id' => $user->id,
-        'customer_id' => 'customerX',
+        'customer_id' => 1,
         'ticket_number' => 'TIC-1',
         'event_type_id' => EventType::factory()->create(['weight' => 1])->id,
         'started_at' => $date->copy()->setTime(9, 0),
