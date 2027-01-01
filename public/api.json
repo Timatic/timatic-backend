@@ -847,6 +847,150 @@
                         "$ref": "#/components/responses/AuthenticationException"
                     }
                 }
+            },
+            "post": {
+                "operationId": "budget-types.store",
+                "tags": [
+                    "BudgetType"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BudgetTypeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`BudgetType`",
+                        "content": {
+                            "application/vnd.api+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BudgetType"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/budget-types/{budgetTypeId}": {
+            "patch": {
+                "operationId": "budget-types.update",
+                "tags": [
+                    "BudgetType"
+                ],
+                "parameters": [
+                    {
+                        "name": "budgetTypeId",
+                        "in": "path",
+                        "required": true,
+                        "description": "The budget type ID",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BudgetTypeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`BudgetType`",
+                        "content": {
+                            "application/vnd.api+json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BudgetType"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
             }
         },
         "/corrections": {
@@ -7196,8 +7340,20 @@
                             "ticketIsRequired": {
                                 "type": "boolean"
                             },
+                            "unusedHoursExpire": {
+                                "type": "boolean"
+                            },
                             "defaultTitle": {
-                                "type": "string"
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "financialSettingsLocked": {
+                                "type": [
+                                    "string",
+                                    "object"
+                                ]
                             }
                         }
                     }
@@ -7207,6 +7363,81 @@
                     "type"
                 ],
                 "title": "BudgetType"
+            },
+            "BudgetTypeRequest": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "budgetTypes"
+                                ]
+                            },
+                            "attributes": {
+                                "type": "object",
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "isArchived": {
+                                        "type": "boolean"
+                                    },
+                                    "renewalFrequencies": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "monthly",
+                                                "yearly"
+                                            ]
+                                        },
+                                        "uniqueItems": true
+                                    },
+                                    "hasChangeTicket": {
+                                        "type": "boolean"
+                                    },
+                                    "hasSupervisor": {
+                                        "type": "boolean"
+                                    },
+                                    "hasContractId": {
+                                        "type": "boolean"
+                                    },
+                                    "hasTotalPrice": {
+                                        "type": "boolean"
+                                    },
+                                    "ticketIsRequired": {
+                                        "type": "boolean"
+                                    },
+                                    "unusedHoursExpire": {
+                                        "type": "boolean"
+                                    },
+                                    "defaultTitle": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "maxLength": 255
+                                    }
+                                },
+                                "required": [
+                                    "title",
+                                    "renewalFrequencies"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "type"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ],
+                "title": "BudgetTypeRequest"
             },
             "BudgetUpdateRequest": {
                 "type": "object",
