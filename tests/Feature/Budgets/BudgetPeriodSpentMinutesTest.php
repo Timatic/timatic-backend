@@ -79,3 +79,19 @@ it('doesnt count minutes spent on deleted entries', function () {
 
     expect($period->getSpentMinutes())->toEqual(10);
 });
+
+it('counts an entry at local midnight on the first in the month that starts', function (string $start, string $at, string $previous) {
+    Event::fake();
+    $this->travelTo(Carbon::parse('2026-08-20', 'UTC'));
+    $from = Carbon::parse($start, 'Europe/Amsterdam')->utc();
+    $budget = Budget::factory()
+        ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'effective_from' => $from, 'effective_to' => null]))
+        ->has(Entry::factory()->state(['started_at' => Carbon::parse($at, 'Europe/Amsterdam')->utc(), 'minutes_spent' => 60, 'is_internal' => false]))
+        ->create(['renewal_frequency' => 'monthly', 'started_at' => $from, 'ended_at' => $from->copy()->addYear(), 'archived_at' => null]);
+
+    expect($budget->getPeriodAt(Carbon::parse($previous, 'UTC'))->getSpentMinutes())->toBe(0)
+        ->and($budget->getPeriodAt(Carbon::parse($at, 'Europe/Amsterdam')->addDay())->getSpentMinutes())->toBe(60);
+})->with([
+    'winter' => ['2026-01-01', '2026-02-01', '2026-01-15'],
+    'summer' => ['2026-01-01', '2026-07-01', '2026-06-15'],
+]);

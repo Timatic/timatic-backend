@@ -144,21 +144,21 @@ class Period
                 'count(distinct case when started_at >= ? then ticket_number end) as ticket_count,
                 sum(case when started_at >= ? then minutes_spent else 0 end) as minutes_spent,
                 sum(case when started_at < ? then minutes_spent else 0 end) as minutes_spent_before',
-                array_fill(0, 3, $this->isFirstPeriod ? '1000-01-01' : $this->startDate),
+                array_fill(0, 3, $this->isFirstPeriod ? '1000-01-01' : $this->startDate->clone()->utc()),
             )
             ->where('budget_id', '=', $this->budget->id)
             ->where('is_internal', '=', 0)
             ->whereNull('deleted_at');
 
         if (! $this->isFirstPeriod && ! $this->budget->hasRunningBalance()) {
-            $query->where('started_at', '>=', $this->startDate);
+            $query->where('started_at', '>=', $this->startDate->clone()->utc());
         }
         if (! $this->isLastPeriod) {
-            $query->where('started_at', '<=', $this->endDate);
+            $query->where('started_at', '<=', $this->endDate->clone()->utc());
         }
 
         if (isset($this->timeTravelDate)) {
-            $query->where('started_at', '<', $this->timeTravelDate->clone());
+            $query->where('started_at', '<', $this->timeTravelDate->clone()->utc());
         }
 
         /** @var stdClass $results */
