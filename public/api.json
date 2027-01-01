@@ -3377,7 +3377,7 @@
                                 "null"
                             ],
                             "minimum": 2000,
-                            "maximum": 2026
+                            "maximum": 2027
                         }
                     },
                     {
@@ -8572,6 +8572,15 @@
                                     },
                                     "description": {
                                         "type": "string"
+                                    },
+                                    "metaData": {
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ],
+                                        "items": {
+                                            "type": "string"
+                                        }
                                     },
                                     "customerId": {
                                         "type": "string"
