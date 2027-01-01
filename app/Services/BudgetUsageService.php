@@ -81,7 +81,7 @@ class BudgetUsageService
 
     private function parseCarriedBalance(BudgetMutation $budgetMutation, Budget $budget, Period $startPeriod, Carbon $startOfMonth, Carbon $endOfMonth): void
     {
-        $endPeriod = $budget->getPeriodAt($endOfMonth) ?? $startPeriod;
+        $endPeriod = $budget->periods()->last(fn (Period $period): bool => $period->getStartDate()->lessThanOrEqualTo($endOfMonth)) ?? $startPeriod;
         $periodAtEndOfMonth = $endPeriod->travelTo($endOfMonth);
 
         $startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit(true);
