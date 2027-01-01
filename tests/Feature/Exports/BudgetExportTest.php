@@ -1,8 +1,11 @@
 <?php
 
+use App\Exports\BudgetsExport;
 use App\Models\Budget;
 use App\Models\BudgetVersion;
+use App\Models\Customer;
 use App\Models\Entry;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -137,4 +140,31 @@ it('exports and allows downloading of budget data', function () {
     $downloadResponse->assertOk()
         ->assertHeader('Content-Disposition', 'attachment; filename='.$fileName);
 
+});
+
+it('leaves the account manager empty for a customer without one', function () {
+    Event::fake();
+    Budget::query()->delete();
+    $this->travelTo('2026-06-20 12:00:00');
+    $accountManager = User::factory()->create(['given_name' => 'Ada', 'family_name' => 'Lovelace']);
+    Budget::factory()
+        ->has(BudgetVersion::factory())
+        ->for(Customer::factory()->state(['account_manager_user_id' => $accountManager->id]))
+        ->create(['started_at' => '2026-04-30 22:00:00', 'ended_at' => '2027-04-30 22:00:00']);
+    Budget::factory()
+        ->has(BudgetVersion::factory())
+        ->for(Customer::factory()->state(['account_manager_user_id' => null]))
+        ->create(['started_at' => '2026-03-31 22:00:00', 'ended_at' => '2027-03-31 22:00:00']);
+
+    $filePath = tempnam(sys_get_temp_dir(), 'budgets').'.xlsx';
+    (new BudgetsExport)->export($filePath);
+
+    $reader = new Reader;
+    $reader->open($filePath);
+    $reader->getSheetIterator()->rewind();
+    $rows = iterator_to_array($reader->getSheetIterator()->current()->getRowIterator(), false);
+    $reader->close();
+
+    expect($rows[1]->toArray()[10])->toBe('Ada Lovelace')
+        ->and($rows[2]->toArray()[10])->toBe('');
 });

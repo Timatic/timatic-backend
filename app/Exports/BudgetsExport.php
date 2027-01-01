@@ -45,12 +45,8 @@ class BudgetsExport implements ExportInterface
                         continue;
                     }
 
-                    if ($budget->customer->account_manager_user_id) {
-                        $accountManager = $budget->customer->accountManager;
-                        $accountManagerName = $accountManager?->given_name.' '.$accountManager?->family_name;
-                    }
-
                     $customer = $budget->customer;
+                    $accountManager = $customer->accountManager;
 
                     $row = new BudgetExportRow(
                         id: $budget->id,
@@ -59,11 +55,11 @@ class BudgetsExport implements ExportInterface
                         customer: $customer->name,
                         type: $budget->budgetType->title,
                         renewalFrequency: $budget->renewal_frequency,
-                        startDate: $budget->started_at->format('d-m-Y'),
-                        expirationDate: $budget->ended_at->format('d-m-Y'),
+                        startDate: $budget->started_at->clone()->setTimezone(config('timatic.preferred_timezone'))->format('d-m-Y'),
+                        expirationDate: $budget->ended_at->clone()->setTimezone(config('timatic.preferred_timezone'))->format('d-m-Y'),
                         totalHours: $this->formatDuration($period->getInitialMinutes()),
                         hoursRemaining: $this->formatDuration($period->getBalanceMinutes()),
-                        accountManagerName: $accountManagerName ?? '',
+                        accountManagerName: $accountManager ? $accountManager->given_name.' '.$accountManager->family_name : '',
                         changeId: $budget->activeVersion()->change_id,
                     );
 

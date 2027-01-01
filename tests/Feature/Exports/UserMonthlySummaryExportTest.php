@@ -25,7 +25,7 @@ it('downloads an excel file', function () {
     $entries = Entry::factory()->count(10)->create();
 
     /** @var Carbon $startOfMonth */
-    $startOfMonth = Carbon::create($year, $month);
+    $startOfMonth = Carbon::create($year, $month, timezone: config('timatic.preferred_timezone'));
 
     /** @var Carbon $endOfMonth */
     $endOfMonth = $startOfMonth->clone()->endOfMonth();

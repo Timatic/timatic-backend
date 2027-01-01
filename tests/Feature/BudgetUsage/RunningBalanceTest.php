@@ -106,17 +106,17 @@ it('lets the balance of calendar months run on from month to month', function ()
 
     expect($amounts('2026-04-01'))->toEqual([
         'startBalance' => 1000.0,
-        'usedCredit' => 1200.0,
-        'usedOutOfBudget' => 0.0,
+        'usedCredit' => 1000.0,
+        'usedOutOfBudget' => 200.0,
+        'expiredCredit' => 0.0,
+        'renewedCredit' => 0.0,
+        'endBalance' => 0.0,
+    ])->and($amounts('2026-05-01'))->toEqual([
+        'startBalance' => 0.0,
+        'usedCredit' => 200.0,
+        'usedOutOfBudget' => -200.0,
         'expiredCredit' => 0.0,
         'renewedCredit' => 1000.0,
         'endBalance' => 800.0,
-    ])->and($amounts('2026-05-01'))->toEqual([
-        'startBalance' => 800.0,
-        'usedCredit' => 0.0,
-        'usedOutOfBudget' => 0.0,
-        'expiredCredit' => 0.0,
-        'renewedCredit' => 1000.0,
-        'endBalance' => 1800.0,
     ]);
 });

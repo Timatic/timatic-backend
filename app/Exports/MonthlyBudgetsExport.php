@@ -22,7 +22,7 @@ class MonthlyBudgetsExport implements ExportInterface
         private BudgetUsageService $usageService,
     ) {
         /** @var Carbon $firstOfMonth */
-        $firstOfMonth = Carbon::create($year, $month, 1);
+        $firstOfMonth = Carbon::create($year, $month, 1, timezone: config('timatic.preferred_timezone'));
         $this->month = $firstOfMonth;
     }
 
@@ -57,8 +57,8 @@ class MonthlyBudgetsExport implements ExportInterface
             $row->customerName,
             $row->budgetTitle,
             $row->budget->renewal_frequency,
-            $row->budget->started_at->format('d-m-Y'),
-            $row->budget->ended_at->format('d-m-Y'),
+            $row->budget->started_at->clone()->setTimezone(config('timatic.preferred_timezone'))->format('d-m-Y'),
+            $row->budget->ended_at->clone()->setTimezone(config('timatic.preferred_timezone'))->format('d-m-Y'),
             (bool) $row->budget->archived_at?->isBefore($this->month->endOfMonth()),
             $row->budget->getHourlyRateBigDecimal()->toFloat(),
             (float) $row->budget->getTotalPrice(),

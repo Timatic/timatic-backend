@@ -2,14 +2,18 @@
 
 use App\DataTransferObjects\BudgetMutation;
 use App\Models\Budget;
+use App\Models\BudgetVersion;
 use App\Models\Customer;
+use App\Models\Entry;
 use App\Services\BudgetUsageService;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Timatic\ExactGlobe\BudgetsExactExport;
 use Timatic\ExactGlobe\DataTransferObjects\LedgerMapping;
+use Timatic\ExactGlobe\DataTransferObjects\MutationRow;
 use Timatic\ExactGlobe\ExportProvider;
 
 use function Pest\Laravel\mock;
@@ -89,4 +93,28 @@ it('exposes no export formats without a ledger mapping', function () {
     $provider = ExportProvider::fromConfig([]);
 
     expect($provider->exportFormats())->toBeEmpty();
+});
+
+it('books an entry at midnight on the first in the month it starts', function () {
+    Event::fake();
+    Budget::query()->delete();
+    $this->travelTo('2026-06-20 12:00:00');
+    $budget = Budget::factory()
+        ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'total_price' => 1000, 'effective_from' => '2026-03-31 22:00:00']))
+        ->create([
+            'budget_type_id' => 'support',
+            'renewal_frequency' => 'monthly',
+            'started_at' => '2026-03-31 22:00:00',
+            'ended_at' => '2027-03-31 22:00:00',
+        ]);
+    Entry::factory()->for($budget)->create(['started_at' => '2026-04-30 22:00:00', 'minutes_spent' => 180]);
+
+    $ledgerMappings = new Collection(['support' => new LedgerMapping('support', '1001', '1002', '2001', '2002')]);
+    $amounts = fn (int $month): array => (new BudgetsExactExport(2026, $month, resolve(BudgetUsageService::class), $ledgerMappings))
+        ->rows()
+        ->map(fn (MutationRow $row): float => $row->amount->toFloat())
+        ->all();
+
+    expect($amounts(4))->toBe([])
+        ->and($amounts(5))->toBe([300.0, -300.0]);
 });

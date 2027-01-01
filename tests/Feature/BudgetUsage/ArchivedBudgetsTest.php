@@ -19,7 +19,7 @@ test('budget usage service should ignore archived budgets', function () {
 
     Event::fake();
 
-    createArchivedBudget(start: Carbon::now()->startOfMonth()->subMonths(2), end: Carbon::now()->startOfMonth()->addMonth(), archivedAt: Carbon::now()->startOfMonth());
+    createArchivedBudget(start: Carbon::now()->startOfMonth()->subMonths(2), end: Carbon::now()->startOfMonth()->addMonth(), archivedAt: Carbon::now(config('timatic.preferred_timezone'))->startOfMonth()->utc());
 
     /** @var BudgetUsageService $usageService */
     $usageService = resolve(BudgetUsageService::class);

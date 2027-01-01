@@ -18,12 +18,12 @@ class BudgetUsageService
      */
     public function get(Carbon $month): Collection
     {
-        $startOfMonth = $month->clone()->firstOfMonth();
-        $endOfMonth = $month->clone()->endOfMonth();
+        $startOfMonth = $month->clone()->setTimezone(config('timatic.preferred_timezone'))->startOfMonth()->utc();
+        $startOfNextMonth = $month->clone()->setTimezone(config('timatic.preferred_timezone'))->startOfMonth()->addMonth()->utc();
 
         $budgets = Budget::query()
             ->where('ended_at', '>', $startOfMonth)
-            ->where('started_at', '<', $endOfMonth)
+            ->where('started_at', '<', $startOfNextMonth)
             ->where(function (Builder $query) use ($startOfMonth) {
                 $query->whereNull('archived_at')
                     ->orWhere(function (Builder $query) use ($startOfMonth) {
@@ -40,38 +40,27 @@ class BudgetUsageService
             /** @var Budget $budget */
             $budgetMutation = new BudgetMutation($budget);
 
-            $startPeriod = $budget->getPeriodAt($startOfMonth)
-                ?? $budget->getPeriodAt($budget->started_at)
+            $firstPeriod = $budget->periods()->first()
                 ?? throw new UnexpectedValueException("Budget {$budget->id} has no period to start from.");
-
-            $budgetMutation->startBalance = $startPeriod->travelTo($startOfMonth)->getRemainingCredit();
+            $openingPeriod = $budget->periods()->last(fn (Period $period): bool => $period->getStartDate()->lessThan($startOfMonth)) ?? $firstPeriod;
+            $closingPeriod = $budget->periods()->last(fn (Period $period): bool => $period->getStartDate()->lessThan($startOfNextMonth)) ?? $firstPeriod;
 
             if ($budget->hasRunningBalance()) {
-                $this->parseRunningBalance($budgetMutation, $budget, $startPeriod, $startOfMonth, $endOfMonth);
+                $this->parseRunningBalance($budgetMutation, $openingPeriod, $closingPeriod, $startOfMonth, $startOfNextMonth);
                 $budgetMutations->push($budgetMutation);
 
                 continue;
             }
 
-            $this->parsePeriod($budgetMutation, $budget, $startPeriod, $startOfMonth, $endOfMonth);
-
-            if (! $budget->renewal_frequency) {
-                $budgetMutations->push($budgetMutation);
-
-                continue;
+            if ($openingPeriod->getEndDate()->greaterThanOrEqualTo($startOfMonth)) {
+                $budgetMutation->startBalance = $openingPeriod->travelTo($startOfMonth)->getRemainingCredit();
+                $this->parsePeriod($budgetMutation, $budget, $openingPeriod, $startOfMonth, $startOfNextMonth);
             }
 
-            // check if another period might have taken place in the same month.
-            $endPeriod = $budget->getPeriodAt($endOfMonth);
-            if (! $endPeriod || $startPeriod->getId() == $endPeriod->getId()) {
-                $budgetMutations->push($budgetMutation);
-
-                continue;
+            if ($openingPeriod->getId() !== $closingPeriod->getId()) {
+                $budgetMutation->renewedCredit = BigDecimal::of($closingPeriod->getTotalPrice())->toScale(2);
+                $this->parsePeriod($budgetMutation, $budget, $closingPeriod, $startOfMonth, $startOfNextMonth);
             }
-
-            $budgetMutation->renewedCredit = BigDecimal::of($budget->getTotalPrice($startOfMonth))->toScale(2);
-
-            $this->parsePeriod($budgetMutation, $budget, $endPeriod, $startOfMonth, $endOfMonth);
 
             $budgetMutations->push($budgetMutation);
         }
@@ -79,18 +68,15 @@ class BudgetUsageService
         return $budgetMutations;
     }
 
-    private function parseRunningBalance(BudgetMutation $budgetMutation, Budget $budget, Period $startPeriod, Carbon $startOfMonth, Carbon $endOfMonth): void
+    private function parseRunningBalance(BudgetMutation $budgetMutation, Period $openingPeriod, Period $closingPeriod, Carbon $startOfMonth, Carbon $startOfNextMonth): void
     {
-        $endPeriod = $budget->periods()->last(fn (Period $period): bool => $period->getStartDate()->lessThanOrEqualTo($endOfMonth)) ?? $startPeriod;
-        $periodAtEndOfMonth = $endPeriod->travelTo($endOfMonth);
+        $startBalance = $openingPeriod->travelTo($startOfMonth)->getBalanceCredit();
+        $endBalance = $closingPeriod->travelTo($startOfNextMonth)->getBalanceCredit();
 
-        $startBalance = $startPeriod->travelTo($startOfMonth)->getBalanceCredit();
-        $endBalance = $periodAtEndOfMonth->getBalanceCredit();
-
-        if ($startPeriod->getId() !== $endPeriod->getId()) {
-            $renewalDate = $endPeriod->getStartDate();
-            $budgetMutation->renewedCredit = $endPeriod->travelTo($renewalDate)->getBalanceCredit()
-                ->minus($startPeriod->travelTo($renewalDate)->getBalanceCredit());
+        if ($openingPeriod->getId() !== $closingPeriod->getId()) {
+            $renewalDate = $closingPeriod->getStartDate();
+            $budgetMutation->renewedCredit = $closingPeriod->travelTo($renewalDate)->getBalanceCredit()
+                ->minus($openingPeriod->travelTo($renewalDate)->getBalanceCredit());
         }
 
         $usedAmount = $startBalance->plus($budgetMutation->renewedCredit)->minus($endBalance);
@@ -103,10 +89,10 @@ class BudgetUsageService
         $budgetMutation->usedOutOfBudget = $usedAmount->minus($budgetMutation->usedCredit);
     }
 
-    private function parsePeriod(BudgetMutation $budgetMutation, Budget $budget, Period $period, Carbon $startOfMonth, Carbon $endOfMonth): void
+    private function parsePeriod(BudgetMutation $budgetMutation, Budget $budget, Period $period, Carbon $startOfMonth, Carbon $startOfNextMonth): void
     {
         $periodAtStartOfMonth = $period->travelTo($startOfMonth);
-        $periodAtEndOfMonth = $period->travelTo($endOfMonth);
+        $periodAtEndOfMonth = $period->travelTo($startOfNextMonth);
 
         $startBalance = $periodAtStartOfMonth->getRemainingCredit(true);
         $endBalance = $periodAtEndOfMonth->getRemainingCredit(true);
@@ -133,14 +119,14 @@ class BudgetUsageService
         }
 
         // if the period->endDate is within this month, we might have expired credit.
-        if ($periodAtEndOfMonth->getEndDate()->lessThanOrEqualTo($endOfMonth)
-            || $budget->archived_at?->lessThanOrEqualTo($endOfMonth)
-            || $budget->ended_at->lessThanOrEqualTo($endOfMonth)
+        if ($periodAtEndOfMonth->getEndDate()->lessThanOrEqualTo($startOfNextMonth)
+            || $budget->archived_at?->lessThanOrEqualTo($startOfNextMonth)
+            || $budget->ended_at->lessThanOrEqualTo($startOfNextMonth)
         ) {
-            $budgetMutation->expiredCredit = $periodAtEndOfMonth->getRemainingCredit();
+            $budgetMutation->expiredCredit = $budgetMutation->expiredCredit->plus($periodAtEndOfMonth->getRemainingCredit());
             $budgetMutation->endBalance = BigDecimal::of(0);
         } else {
-            // the period ends later, so register the endBalance at endOfMonth
+            // the period ends later, so register the endBalance at the end of the month
             $budgetMutation->endBalance = $periodAtEndOfMonth->getRemainingCredit();
         }
     }
