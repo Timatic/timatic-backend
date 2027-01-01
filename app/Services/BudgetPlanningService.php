@@ -49,106 +49,95 @@ class BudgetPlanningService
      */
     private function createPlanning(Budget $budget, CarbonImmutable $yearStart, ?stdClass $bookedMinutes, Collection $plannedMinutes): BudgetPlanning
     {
-        $periods = $budget->periodsUntil(Carbon::instance($yearStart->addYear()));
-        $months = $this->createMonths($budget, $periods, $yearStart, $bookedMinutes, $plannedMinutes);
-
-        return $budget->renewal_frequency === 'monthly'
-            ? $this->createMonthlyPlanning($budget, $periods, $months, $yearStart, $bookedMinutes, $plannedMinutes)
-            : $this->createPeriodPlanning($budget, $periods, $months, $yearStart, $plannedMinutes);
+        return new BudgetPlanning(
+            budget: $budget,
+            year: $yearStart->year,
+            plannedUntil: $this->getLastPlannedDate($plannedMinutes, $yearStart, $yearStart->addYear()),
+            months: $this->createMonths($budget, $yearStart, $bookedMinutes, $plannedMinutes),
+        );
     }
 
     /**
-     * @param  Collection<int, Period>  $periods
      * @param  Collection<string, int>  $plannedMinutes
      * @return Collection<int, BudgetPlanningMonth>
      */
-    private function createMonths(Budget $budget, Collection $periods, CarbonImmutable $yearStart, ?stdClass $bookedMinutes, Collection $plannedMinutes): Collection
+    private function createMonths(Budget $budget, CarbonImmutable $yearStart, ?stdClass $bookedMinutes, Collection $plannedMinutes): Collection
     {
+        $periods = $budget->periodsUntil(Carbon::instance($yearStart->addYear()));
+
         $startsThisYear = $budget->started_at->greaterThanOrEqualTo($yearStart);
         $endsThisYear = $this->getEnd($budget)->lessThanOrEqualTo($yearStart->addYear());
 
         $firstMonth = $startsThisYear ? $this->toLocal($budget->started_at)->month : 1;
         $lastMonth = $endsThisYear ? max($firstMonth, $this->getEnd($budget)->subSecond()->month) : 12;
 
-        return (new Collection(range($firstMonth, $lastMonth)))->map(function (int $month) use ($budget, $periods, $yearStart, $bookedMinutes, $plannedMinutes, $startsThisYear, $endsThisYear, $firstMonth, $lastMonth): BudgetPlanningMonth {
+        /** @var Collection<int, BudgetPlanningMonth> $months */
+        $months = new Collection;
+        $balanceMinutes = $this->getBalanceMinutesAt($yearStart, $budget, $periods, $bookedMinutes, $plannedMinutes);
+
+        foreach (range($firstMonth, $lastMonth) as $month) {
             $includesEarlier = $startsThisYear && $month === $firstMonth;
             $includesLater = $endsThisYear && $month === $lastMonth;
             $monthStart = $yearStart->addMonths($month - 1);
-            $monthEnd = $monthStart->addMonth();
-
+            $startingPeriods = $this->getPeriodsStartingIn($monthStart, $periods);
             $monthsBooked = new Collection(range($includesEarlier ? 0 : $month, $includesLater ? 13 : $month));
 
-            return new BudgetPlanningMonth(
+            $planningMonth = new BudgetPlanningMonth(
                 month: $month,
-                initialMinutes: $budget->renewal_frequency === 'monthly'
-                    ? (int) $periods
-                        ->filter(fn (Period $period): bool => $this->toLocal($period->getStartDate())->isSameMonth($monthStart))
-                        ->sum(fn (Period $period): int => $period->getInitialMinutes())
-                    : null,
+                startBalanceMinutes: $this->losesUnusedHours($budget) && $startingPeriods->isNotEmpty() ? 0 : $balanceMinutes,
+                initialMinutes: $this->sumInitialMinutes($startingPeriods),
                 bookedMinutes: (int) $monthsBooked->sum(fn (int $index): int => (int) ($bookedMinutes->{"minutes_{$index}"} ?? 0)),
-                plannedMinutes: $this->sumPlannedMinutes($plannedMinutes, $includesEarlier ? null : $monthStart, $includesLater ? null : $monthEnd),
+                plannedMinutes: $this->sumPlannedMinutes($plannedMinutes, $includesEarlier ? null : $monthStart, $includesLater ? null : $monthStart->addMonth()),
             );
-        });
+
+            $months->push($planningMonth);
+            $balanceMinutes = $planningMonth->getEndBalanceMinutes();
+        }
+
+        return $months;
     }
 
     /**
      * @param  Collection<int, Period>  $periods
-     * @param  Collection<int, BudgetPlanningMonth>  $months
      * @param  Collection<string, int>  $plannedMinutes
      */
-    private function createMonthlyPlanning(Budget $budget, Collection $periods, Collection $months, CarbonImmutable $yearStart, ?stdClass $bookedMinutes, Collection $plannedMinutes): BudgetPlanning
+    private function getBalanceMinutesAt(CarbonImmutable $yearStart, Budget $budget, Collection $periods, ?stdClass $bookedMinutes, Collection $plannedMinutes): int
     {
-        $plannedUntil = $this->getLastPlannedDate($plannedMinutes, $yearStart, $yearStart->addYear());
-        $referenceMonth = min(max($this->getReferenceDate($yearStart)->month, $months->min('month')), $months->max('month'));
-        $balanceMonth = $plannedUntil === null ? $referenceMonth : min(max($plannedUntil->month, $referenceMonth), $months->max('month'));
-        $monthsInBalance = $months->where('month', $budget->hasRunningBalance() ? '<=' : '=', $balanceMonth);
+        $earlierPeriods = $periods->filter(fn (Period $period): bool => $period->getStartDate()->isBefore($yearStart));
 
-        $carriedMinutes = $budget->hasRunningBalance() && $budget->started_at->isBefore($yearStart)
-            ? $this->sumInitialMinutesBefore($periods, $yearStart) - (int) ($bookedMinutes->minutes_0 ?? 0) - $this->sumPlannedMinutes($plannedMinutes, null, $yearStart)
-            : null;
+        if ($earlierPeriods->isEmpty()) {
+            return 0;
+        }
 
-        return new BudgetPlanning(
-            budget: $budget,
-            year: $yearStart->year,
-            months: $months,
-            initialMinutes: $budget->activeVersion(Carbon::instance($yearStart->setMonth($referenceMonth)))->initial_minutes,
-            carriedMinutes: $carriedMinutes,
-            balanceMinutes: (int) $carriedMinutes + (int) $monthsInBalance->sum(fn (BudgetPlanningMonth $month): int => $month->getRemainingMinutes()),
-            balanceDate: $yearStart->setMonth($balanceMonth)->endOfMonth()->min($this->getEnd($budget)),
-            plannedUntil: $plannedUntil,
-        );
+        if (! $this->losesUnusedHours($budget)) {
+            return $this->sumInitialMinutes($earlierPeriods)
+                - (int) ($bookedMinutes->minutes_0 ?? 0)
+                - $this->sumPlannedMinutes($plannedMinutes, null, $yearStart);
+        }
+
+        if ($this->getPeriodsStartingIn($yearStart, $periods)->isNotEmpty()) {
+            return 0;
+        }
+
+        /** @var Period $runningPeriod */
+        $runningPeriod = $earlierPeriods->last();
+        $usedFrom = $runningPeriod === $periods->first() ? null : $this->toLocal($runningPeriod->getStartDate());
+
+        return $runningPeriod->getInitialMinutes() - $this->getUsedMinutes($budget, $plannedMinutes, $usedFrom, $yearStart);
+    }
+
+    private function losesUnusedHours(Budget $budget): bool
+    {
+        return $budget->renewal_frequency !== null && ! $budget->hasRunningBalance();
     }
 
     /**
      * @param  Collection<int, Period>  $periods
-     * @param  Collection<int, BudgetPlanningMonth>  $months
-     * @param  Collection<string, int>  $plannedMinutes
+     * @return Collection<int, Period>
      */
-    private function createPeriodPlanning(Budget $budget, Collection $periods, Collection $months, CarbonImmutable $yearStart, Collection $plannedMinutes): BudgetPlanning
+    private function getPeriodsStartingIn(CarbonImmutable $month, Collection $periods): Collection
     {
-        $referenceDate = $this->getLastPlannedDate($plannedMinutes, $yearStart, $yearStart->addYear()) ?? $this->getReferenceDate($yearStart);
-
-        /** @var Period $period */
-        $period = $periods->last(fn (Period $period): bool => $period->getStartDate()->lessThanOrEqualTo($referenceDate)) ?? $periods->first();
-
-        $periodStart = $period === $periods->first() ? null : $this->toLocal($period->getStartDate());
-        $periodEnd = $this->toLocal($period->getEndDate())->min($this->getEnd($budget));
-        $usedUntil = $periodEnd->equalTo($this->getEnd($budget)) ? null : $periodEnd->addSecond();
-
-        $carriedMinutes = $budget->hasRunningBalance() && $periodStart !== null
-            ? $this->sumInitialMinutesBefore($periods, $periodStart) - $this->getUsedMinutes($budget, $plannedMinutes, null, $periodStart)
-            : null;
-
-        return new BudgetPlanning(
-            budget: $budget,
-            year: $yearStart->year,
-            months: $months,
-            initialMinutes: $period->getInitialMinutes(),
-            carriedMinutes: $carriedMinutes,
-            balanceMinutes: $period->getInitialMinutes() + (int) $carriedMinutes - $this->getUsedMinutes($budget, $plannedMinutes, $periodStart, $usedUntil),
-            balanceDate: $periodEnd,
-            plannedUntil: $this->getLastPlannedDate($plannedMinutes, $periodStart, $usedUntil),
-        );
+        return $periods->filter(fn (Period $period): bool => $this->toLocal($period->getStartDate())->isSameMonth($month));
     }
 
     /**
@@ -212,12 +201,12 @@ class BudgetPlanningService
     /**
      * @param  Collection<string, int>  $plannedMinutes
      */
-    private function getUsedMinutes(Budget $budget, Collection $plannedMinutes, ?CarbonImmutable $from, ?CarbonImmutable $until): int
+    private function getUsedMinutes(Budget $budget, Collection $plannedMinutes, ?CarbonImmutable $from, CarbonImmutable $until): int
     {
         $bookedMinutes = $this->bookedEntries()
             ->where('budget_id', $budget->id)
+            ->where('started_at', '<', $until->utc())
             ->when($from, fn (Builder $query, CarbonImmutable $from) => $query->where('started_at', '>=', $from->utc()))
-            ->when($until, fn (Builder $query, CarbonImmutable $until) => $query->where('started_at', '<', $until->utc()))
             ->sum('minutes_spent');
 
         return (int) $bookedMinutes + $this->sumPlannedMinutes($plannedMinutes, $from, $until);
@@ -244,7 +233,7 @@ class BudgetPlanningService
     /**
      * @param  Collection<string, int>  $plannedMinutes
      */
-    private function getLastPlannedDate(Collection $plannedMinutes, ?CarbonImmutable $from, ?CarbonImmutable $until): ?CarbonImmutable
+    private function getLastPlannedDate(Collection $plannedMinutes, CarbonImmutable $from, CarbonImmutable $until): ?CarbonImmutable
     {
         $date = $this->filterPlannedMinutes($plannedMinutes, $from, $until)->filter()->keys()->max();
 
@@ -264,16 +253,9 @@ class BudgetPlanningService
     /**
      * @param  Collection<int, Period>  $periods
      */
-    private function sumInitialMinutesBefore(Collection $periods, CarbonImmutable $date): int
+    private function sumInitialMinutes(Collection $periods): int
     {
-        return (int) $periods
-            ->filter(fn (Period $period): bool => $period->getStartDate()->isBefore($date))
-            ->sum(fn (Period $period): int => $period->getInitialMinutes());
-    }
-
-    private function getReferenceDate(CarbonImmutable $yearStart): CarbonImmutable
-    {
-        return $yearStart->year === $this->getToday()->year ? $this->getToday() : $yearStart->endOfYear();
+        return (int) $periods->sum(fn (Period $period): int => $period->getInitialMinutes());
     }
 
     private function getEnd(Budget $budget): CarbonImmutable

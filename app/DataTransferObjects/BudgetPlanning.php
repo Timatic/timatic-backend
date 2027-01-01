@@ -16,11 +16,7 @@ readonly class BudgetPlanning
     public function __construct(
         public Budget $budget,
         public int $year,
-        public Collection $months,
-        public int $initialMinutes,
-        public ?int $carriedMinutes,
-        public int $balanceMinutes,
-        public CarbonImmutable $balanceDate,
         public ?CarbonImmutable $plannedUntil,
+        public Collection $months,
     ) {}
 }

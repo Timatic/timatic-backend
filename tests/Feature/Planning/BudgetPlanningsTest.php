@@ -42,16 +42,13 @@ it('compares booked and planned hours per month with the hours of a monthly budg
 
     // Then booked hours count until yesterday, planned hours from today and only on working days
     expect($attributes['months'])->toHaveCount(12)
-        ->and($attributes['months'][0])->toBe(['month' => 1, 'initialMinutes' => 2400, 'bookedMinutes' => 0, 'plannedMinutes' => 0])
-        ->and($attributes['months'][1])->toBe(['month' => 2, 'initialMinutes' => 2400, 'bookedMinutes' => 60, 'plannedMinutes' => 0])
-        ->and($attributes['months'][2])->toBe(['month' => 3, 'initialMinutes' => 2400, 'bookedMinutes' => 480, 'plannedMinutes' => 1200])
-        ->and($attributes['months'][3])->toBe(['month' => 4, 'initialMinutes' => 3000, 'bookedMinutes' => 0, 'plannedMinutes' => 120])
+        ->and($attributes['months'][0])->toBe(['month' => 1, 'startBalanceMinutes' => -300, 'initialMinutes' => 2400, 'bookedMinutes' => 0, 'plannedMinutes' => 0])
+        ->and($attributes['months'][1])->toBe(['month' => 2, 'startBalanceMinutes' => 2100, 'initialMinutes' => 2400, 'bookedMinutes' => 60, 'plannedMinutes' => 0])
+        ->and($attributes['months'][2])->toBe(['month' => 3, 'startBalanceMinutes' => 4440, 'initialMinutes' => 2400, 'bookedMinutes' => 480, 'plannedMinutes' => 1200])
+        ->and($attributes['months'][3])->toBe(['month' => 4, 'startBalanceMinutes' => 5160, 'initialMinutes' => 3000, 'bookedMinutes' => 0, 'plannedMinutes' => 120])
         ->and($attributes['title'])->toBe('Support')
-        ->and($attributes['carriedMinutes'])->toBe(-300)
-        ->and($attributes['balanceMinutes'])->toBe(-300 + 3 * 2400 + 3000 - 60 - 480 - 1200 - 120)
         ->and($attributes['initialMinutes'])->toBe(2400)
-        ->and($attributes['plannedUntil'])->toBe('2027-04-01')
-        ->and($attributes['balanceDate'])->toBe('2027-04-30');
+        ->and($attributes['plannedUntil'])->toBe('2027-04-01');
 });
 
 it('starts every month at zero when unused hours expire', function () {
@@ -64,12 +61,10 @@ it('starts every month at zero when unused hours expire', function () {
 
     $this->getJson(route('budget-plannings.index', ['filter' => ['year' => 2027]]))
         ->assertOk()
-        ->assertJsonPath('data.0.attributes.carriedMinutes', null)
-        ->assertJsonPath('data.0.attributes.balanceMinutes', 1920)
-        ->assertJsonPath('data.0.attributes.balanceDate', '2027-03-31');
+        ->assertJsonPath('data.0.attributes.months.*.startBalanceMinutes', array_fill(0, 12, 0));
 });
 
-it('gives a one-time budget its balance at the end, with a future settlement', function () {
+it('keeps one balance for a one-time budget, with a future settlement', function () {
     $budget = Budget::factory()
         ->has(BudgetVersion::factory()->state(['initial_minutes' => 6000, 'effective_from' => '2026-11-30 23:00:00']))
         ->create(['budget_type_id' => 'support', 'renewal_frequency' => null, 'started_at' => '2026-11-30 23:00:00', 'ended_at' => '2027-04-29 22:00:00']);
@@ -79,14 +74,13 @@ it('gives a one-time budget its balance at the end, with a future settlement', f
     $attributes = $this->getJson(route('budget-plannings.index', ['filter' => ['year' => 2027]]))->assertOk()->json('data.0.attributes');
 
     expect($attributes['months'])->toHaveCount(4)
-        ->and($attributes['months'][3])->toBe(['month' => 4, 'initialMinutes' => null, 'bookedMinutes' => -120, 'plannedMinutes' => 0])
-        ->and($attributes['carriedMinutes'])->toBeNull()
-        ->and($attributes['balanceMinutes'])->toBe(6000 - 480 + 120)
-        ->and($attributes['plannedUntil'])->toBeNull()
-        ->and($attributes['balanceDate'])->toBe('2027-04-30');
+        ->and($attributes['months'][3])->toBe(['month' => 4, 'startBalanceMinutes' => 6000 - 480, 'initialMinutes' => 0, 'bookedMinutes' => -120, 'plannedMinutes' => 0])
+        ->and($attributes['plannedUntil'])->toBeNull();
 });
 
-it('gives a yearly budget the balance at the end of the running period', function () {
+it('adds the hours of a yearly budget in the month it renews', function (bool $unusedHoursExpire, int $balanceInJanuary, int $balanceInJune) {
+    BudgetType::query()->whereKey('support')->update(['unused_hours_expire' => $unusedHoursExpire]);
+
     $budget = Budget::factory()
         ->has(BudgetVersion::factory()->state(['initial_minutes' => 6000, 'effective_from' => '2025-05-31 22:00:00']))
         ->create(['budget_type_id' => 'support', 'renewal_frequency' => 'yearly', 'started_at' => '2025-05-31 22:00:00', 'ended_at' => '2029-05-31 22:00:00']);
@@ -95,8 +89,11 @@ it('gives a yearly budget the balance at the end of the running period', functio
 
     $this->getJson(route('budget-plannings.index', ['filter' => ['year' => 2027]]))
         ->assertOk()
-        ->assertJsonPath('data.0.attributes.carriedMinutes', -600)
-        ->assertJsonPath('data.0.attributes.balanceMinutes', 6000 - 600 - 480)
-        ->assertJsonPath('data.0.attributes.plannedUntil', null)
-        ->assertJsonPath('data.0.attributes.balanceDate', '2027-05-31');
-});
+        ->assertJsonPath('data.0.attributes.months.0.startBalanceMinutes', $balanceInJanuary)
+        ->assertJsonPath('data.0.attributes.months.0.initialMinutes', 0)
+        ->assertJsonPath('data.0.attributes.months.5.startBalanceMinutes', $balanceInJune)
+        ->assertJsonPath('data.0.attributes.months.5.initialMinutes', 6000);
+})->with([
+    'unused hours stay' => [false, 2 * 6000 - 6600 - 480, 2 * 6000 - 6600 - 480],
+    'unused hours expire' => [true, 6000 - 480, 0],
+]);
