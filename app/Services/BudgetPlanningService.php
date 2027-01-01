@@ -81,7 +81,8 @@ class BudgetPlanningService
             return new BudgetPlanningMonth(
                 month: $month,
                 contractMinutes: $budget->renewal_frequency === 'monthly'
-                    ? (int) $periods->filter(fn (Period $period): bool => $period->getStartDate()->greaterThanOrEqualTo($monthStart) && $period->getStartDate()->isBefore($monthEnd))
+                    ? (int) $periods
+                        ->filter(fn (Period $period): bool => $this->toLocal($period->getStartDate())->isSameMonth($monthStart))
                         ->sum(fn (Period $period): int => $period->getInitialMinutes())
                     : null,
                 bookedMinutes: (int) $monthsBooked->sum(fn (int $index): int => (int) ($bookedMinutes->{"minutes_{$index}"} ?? 0)),
