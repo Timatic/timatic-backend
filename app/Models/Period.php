@@ -131,14 +131,14 @@ class Period
             ->whereNull('deleted_at');
 
         if (! $this->isFirstPeriod) {
-            $query->where('started_at', '>=', $this->startDate);
+            $query->where('started_at', '>=', $this->startDate->clone()->utc());
         }
         if (! $this->isLastPeriod) {
-            $query->where('started_at', '<=', $this->endDate);
+            $query->where('started_at', '<=', $this->endDate->clone()->utc());
         }
 
         if (isset($this->timeTravelDate)) {
-            $query->where('started_at', '<', $this->timeTravelDate->clone());
+            $query->where('started_at', '<', $this->timeTravelDate->clone()->utc());
         }
 
         /** @var stdClass $results */
