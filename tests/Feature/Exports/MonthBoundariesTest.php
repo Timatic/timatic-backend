@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+use App\DataTransferObjects\BudgetMutation;
+use App\Exports\MonthlyBudgetsExport;
+use App\Models\Budget;
+use App\Models\BudgetType;
+use App\Models\BudgetVersion;
+use App\Models\Entry;
+use App\Services\BudgetUsageService;
+use Brick\Math\BigDecimal;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Event::fake();
+    Budget::query()->delete();
+    $this->travelTo('2026-06-20 12:00:00');
+});
+
+it('reports an entry at midnight on the first and the renewal in the month they start', function (string $budgetStart, string $midnight, array $firstMonth, array $secondMonth, bool $unusedHoursExpire, array $firstAmounts, array $secondAmounts) {
+    BudgetType::query()->update(['unused_hours_expire' => $unusedHoursExpire]);
+    $budget = Budget::factory()
+        ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'total_price' => 1000, 'effective_from' => $budgetStart]))
+        ->create([
+            'budget_type_id' => 'support',
+            'renewal_frequency' => 'monthly',
+            'started_at' => $budgetStart,
+            'ended_at' => '2027-12-31 23:00:00',
+        ]);
+    Entry::factory()->for($budget)->create(['started_at' => $budget->started_at->addDays(9), 'minutes_spent' => 480]);
+    Entry::factory()->for($budget)->create(['started_at' => $midnight, 'minutes_spent' => 180]);
+
+    $amounts = fn (int $year, int $month): array => array_map(
+        fn (BigDecimal $amount): float => $amount->toFloat(),
+        array_filter((array) (new MonthlyBudgetsExport($year, $month, resolve(BudgetUsageService::class)))->collection()->sole(), fn ($value): bool => $value instanceof BigDecimal),
+    );
+
+    expect($amounts(...$firstMonth))->toEqual($firstAmounts)
+        ->and($amounts(...$secondMonth))->toEqual($secondAmounts);
+})->with([
+    'summer time' => ['2026-03-31 22:00:00', '2026-04-30 22:00:00', [2026, 4], [2026, 5]],
+    'winter time' => ['2025-11-30 23:00:00', '2025-12-31 23:00:00', [2025, 12], [2026, 1]],
+])->with([
+    'unused hours expire' => [
+        true,
+        ['startBalance' => 1000.0, 'renewedCredit' => 0.0, 'usedCredit' => 800.0, 'usedOutOfBudget' => 0.0, 'expiredCredit' => 200.0, 'endBalance' => 0.0],
+        ['startBalance' => 0.0, 'renewedCredit' => 1000.0, 'usedCredit' => 300.0, 'usedOutOfBudget' => 0.0, 'expiredCredit' => 700.0, 'endBalance' => 0.0],
+    ],
+    'running balance' => [
+        false,
+        ['startBalance' => 1000.0, 'renewedCredit' => 0.0, 'usedCredit' => 800.0, 'usedOutOfBudget' => 0.0, 'expiredCredit' => 0.0, 'endBalance' => 200.0],
+        ['startBalance' => 200.0, 'renewedCredit' => 1000.0, 'usedCredit' => 300.0, 'usedOutOfBudget' => 0.0, 'expiredCredit' => 0.0, 'endBalance' => 900.0],
+    ],
+]);
+
+it('reports the renewal of a budget that is archived later that month', function (bool $alignToMonthStart, string $budgetStart, float $startBalance, float $expiredCredit) {
+    config(['timatic.feature.align_periods_to_month_start' => $alignToMonthStart]);
+    BudgetType::query()->update(['unused_hours_expire' => true]);
+    $budget = Budget::factory()
+        ->has(BudgetVersion::factory()->state(['initial_minutes' => 600, 'total_price' => 1000, 'effective_from' => $budgetStart]))
+        ->create([
+            'budget_type_id' => 'support',
+            'renewal_frequency' => 'monthly',
+            'started_at' => $budgetStart,
+            'ended_at' => '2027-03-31 22:00:00',
+            'archived_at' => '2026-05-20 10:00:00',
+        ]);
+    Entry::factory()->for($budget)->create(['started_at' => '2026-05-18 10:00:00', 'minutes_spent' => 180]);
+
+    /** @var BudgetMutation $mutation */
+    $mutation = (new MonthlyBudgetsExport(2026, 5, resolve(BudgetUsageService::class)))->collection()->sole();
+
+    expect($mutation->startBalance->toFloat())->toBe($startBalance)
+        ->and($mutation->renewedCredit->toFloat())->toBe(1000.0)
+        ->and($mutation->usedCredit->toFloat())->toBe(300.0)
+        ->and($mutation->expiredCredit->toFloat())->toBe($expiredCredit)
+        ->and($mutation->endBalance->toFloat())->toBe(0.0);
+})->with([
+    'renewal on the first' => [true, '2026-03-31 22:00:00', 0.0, 700.0],
+    'renewal during the month' => [false, '2026-04-14 22:00:00', 1000.0, 1700.0],
+]);

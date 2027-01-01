@@ -32,7 +32,7 @@ class BudgetsExactExport implements ExportInterface
         private Collection $ledgerMappings,
     ) {
         /** @var Carbon $firstOfMonth */
-        $firstOfMonth = Carbon::create($year, $month, 1);
+        $firstOfMonth = Carbon::create($year, $month, 1, timezone: config('timatic.preferred_timezone'));
         $this->month = $firstOfMonth;
     }
 
