@@ -21,6 +21,10 @@ use Timatic\Tempo\Requests\GetWorklogsRequest;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->travelTo('2026-11-20 12:00:00');
+});
+
 afterEach(function () {
     MockClient::destroyGlobal();
 });
