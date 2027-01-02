@@ -74,6 +74,7 @@ it('requires a budget, except for the own organization', function () {
         'startsOn' => '2027-03-08',
         'endsOn' => '2027-03-12',
         'minutesPerDay' => 480,
+        'description' => 'Support',
     ];
 
     $this->postJson(route('plans.store'), ['data' => ['type' => 'plans', 'attributes' => $attributes]])
@@ -83,7 +84,8 @@ it('requires a budget, except for the own organization', function () {
 
     $this->postJson(route('plans.store'), ['data' => ['type' => 'plans', 'attributes' => $attributes]])
         ->assertCreated()
-        ->assertJsonPath('data.attributes.budgetId', null);
+        ->assertJsonPath('data.attributes.budgetId', null)
+        ->assertJsonPath('data.attributes.description', 'Support');
 });
 
 it('refuses a budget of another customer', function () {

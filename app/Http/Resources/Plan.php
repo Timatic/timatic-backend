@@ -23,6 +23,7 @@ class Plan extends JsonApiResource
             'startsOn' => $this->starts_on->toDateString(),
             'endsOn' => $this->ends_on->toDateString(),
             'minutesPerDay' => $this->minutes_per_day,
+            'description' => $this->description,
             'createdAt' => $this->created_at,
             'updatedAt' => $this->updated_at,
         ];

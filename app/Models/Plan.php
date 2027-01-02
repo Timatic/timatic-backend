@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon $starts_on
  * @property Carbon $ends_on
  * @property int $minutes_per_day
+ * @property ?string $description
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property User $user
@@ -36,6 +37,7 @@ class Plan extends Model
         'starts_on',
         'ends_on',
         'minutes_per_day',
+        'description',
     ];
 
     /**

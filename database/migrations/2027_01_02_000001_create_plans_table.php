@@ -18,6 +18,7 @@ return new class extends Migration
             $table->date('starts_on');
             $table->date('ends_on')->index();
             $table->unsignedSmallInteger('minutes_per_day');
+            $table->string('description')->nullable();
             $table->timestamps();
         });
     }

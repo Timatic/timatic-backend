@@ -39,6 +39,7 @@ class PlanRequest extends FormRequest
             'data.attributes.startsOn' => ['required', 'date_format:Y-m-d'],
             'data.attributes.endsOn' => ['required', 'date_format:Y-m-d', 'after_or_equal:data.attributes.startsOn'],
             'data.attributes.minutesPerDay' => ['required', 'integer', 'between:1,1440'],
+            'data.attributes.description' => ['nullable', 'string', 'max:255'],
         ];
     }
 }
