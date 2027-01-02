@@ -29,6 +29,12 @@ One definition per term. Pages in `docs/` use these words and nothing else for t
 - **Locked date**: the moment before which the current user may no longer create or change entries.
 - **Closed month**: the last month finance has closed. No user can edit entries in or before it.
 
+## Planning
+
+- **Plan**: the intention that a user works a number of hours a day for a customer, on a budget, from a start date until an end date. Not an entry and never turned into one.
+- **Employment hours**: the standard week of a user, hours per weekday, valid from an effective-from date until the next one. Not "contract hours": a contract is what a customer has.
+- **Working day**: a day on which the employment hours of a user are above zero. A plan only counts on working days.
+
 ## Suggestions
 
 - **Source**: where events come from (an integration such as Jira or GitHub, the browser extension, a calendar).

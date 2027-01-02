@@ -32,6 +32,9 @@ use App\Http\Controllers\Integrations\TicketController;
 use App\Http\Controllers\Overtimes\ApproveOvertimeController;
 use App\Http\Controllers\Overtimes\MarkOvertimeAsExportedController;
 use App\Http\Controllers\Overtimes\OvertimeController;
+use App\Http\Controllers\Planning\EmploymentHoursController;
+use App\Http\Controllers\Planning\GetBudgetPlanningMonthsController;
+use App\Http\Controllers\Planning\PlanController;
 use App\Http\Controllers\Reports\GetDailyProgressController;
 use App\Http\Controllers\Reports\GetTimeSpentTotalsController;
 use App\Http\Controllers\Reports\GetUserCustomerHoursAggregatesController;
@@ -45,6 +48,7 @@ use App\Http\Controllers\Users\ShowCurrentUserController;
 use App\Http\Controllers\Users\TeamController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Middleware\EncapsulateRequestBodyWithData;
+use App\Http\Middleware\EnsureFeatureIsEnabled;
 use App\Http\Middleware\ImpersonateUsers;
 use App\Http\Middleware\RestrictShareTokenToSharedCustomer;
 use Illuminate\Support\Facades\Route;
@@ -134,4 +138,15 @@ Route::middleware([
 
     Route::get('git-repository-mappings', [GitRepositoryMappingController::class, 'index'])->name('git-repository-mappings.index');
 
+    Route::middleware(EnsureFeatureIsEnabled::class.':capacity_planning')->group(function () {
+        Route::apiResource('employment-hours', EmploymentHoursController::class)
+            ->parameters(['employment-hours' => 'employmentHours'])
+            ->except('show');
+
+        Route::apiResource('plans', PlanController::class)->except('show');
+
+        Route::get('budget-planning-months', GetBudgetPlanningMonthsController::class)
+            ->middleware('can:viewAny,App\Models\Plan')
+            ->name('budget-planning-months.index');
+    });
 });

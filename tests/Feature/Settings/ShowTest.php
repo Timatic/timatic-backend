@@ -38,6 +38,16 @@ it('returns after how many days entries are locked', function () {
         ->assertJsonPath('data.attributes.entriesLockedAfterDays', 365);
 });
 
+it('returns whether capacity planning is on', function () {
+    $this->loginUser();
+
+    $this->getJson('settings')->assertSuccessful()->assertJsonPath('data.attributes.hasCapacityPlanning', false);
+
+    config(['timatic.feature.capacity_planning' => true]);
+
+    $this->getJson('settings')->assertSuccessful()->assertJsonPath('data.attributes.hasCapacityPlanning', true);
+});
+
 it('includes the attributes that packages registered', function () {
     $this->loginUser();
     app(SettingsRegistry::class)->register('subscription', fn (): array => ['plan' => 'team']);

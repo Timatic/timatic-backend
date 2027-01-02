@@ -31,6 +31,8 @@ class PermissionSeeder extends Seeder
         'budget-types.read',
         'budget-types.create',
         'budget-types.update',
+        'plans.read',
+        'plans.update',
         'customers.read',
         'customers.create',
         'customers.update',
